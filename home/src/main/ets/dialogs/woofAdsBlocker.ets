@@ -52,6 +52,8 @@ struct woofAdsBlocker {
   @StorageProp('color_current_primary') color_current_primary: ResourceColor = $r('app.color.start_window_background');
   @StorageProp('color_current_secondary') color_current_secondary: ResourceColor = $r('app.color.block_color');
   @StorageProp('color_current_font') color_current_font: ResourceColor = $r('app.color.font_color_title');
+  // Gateways
+  @StorageLink('universal_fail_prompt_desc_gateway') uni_fail_prompt_gateway: ResourceStr = "";
 
   build() {
     RelativeContainer() {
@@ -68,19 +70,16 @@ struct woofAdsBlocker {
             max_lines: 6
           })
             .width("100%")
-            .opacity(0.9)
           linysText({
             text: $r('app.string.Ads_block_desc_2'),
             max_lines: 6
           })
             .width("100%")
-            .opacity(0.9)
           linysText({
             text: $r('app.string.Ads_block_desc_3'),
             max_lines: 6
           })
             .width("100%")
-            .opacity(0.9)
           linysText({
             text: $r('app.string.Have_a_Nice_Surf'),
             max_lines: 2
@@ -90,12 +89,12 @@ struct woofAdsBlocker {
         } // Title
         .width("100%")
       }
-      .scrollBar(BarState.Off)
       .align(Alignment.TopStart)
       .edgeEffect(EdgeEffect.Spring)
-      .padding({ top: 5, bottom: 10, right: this.tablet_mode ? 10 : 0 })
+      .padding({ top: 5, bottom: 10, right: 10})
       .width(this.tablet_mode ? "35%" : "100%")
       .alignRules(this.tablet_mode ? this.alignRules_head_tablet : this.alignRules_head_non_tablet)
+      .constraintSize(this.tablet_mode ? {} : { maxHeight: '35%' })
       .animation(animation_default())
       .id("title_ads_blocker")
 
@@ -105,7 +104,7 @@ struct woofAdsBlocker {
           max_lines: 3
         })
           .width("100%")
-          .padding({ bottom: 10 })
+          .padding({ top: 10, bottom: 10 })
 
         Scroll() {
           Column() {
@@ -292,6 +291,10 @@ struct woofAdsBlocker {
   }
 
   add_exception(domain: string) {
+    if (domain == '') {
+      this.uni_fail_prompt_gateway = $r('app.string.Fail_desc_no_content');
+      return;
+    }
     webview.AdsBlockManager.addAdsBlockDisallowedList([domain]);
     if (this.adblock_exceptions.includes(domain)) {
       // don't add same domains
