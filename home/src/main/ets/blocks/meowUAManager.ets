@@ -9,7 +9,6 @@ import {
 } from '../hosts/bunch_of_defaults';
 import { bunch_of_settings } from '../hosts/bunch_of_settings';
 import { bunch_of_user_agents, user_agent } from '../hosts/bunch_of_user_agents';
-import { kv_store_put } from '../utils/kv_store_tools';
 
 @Component
 struct meowUAManager {
@@ -17,14 +16,12 @@ struct meowUAManager {
   @StorageLink('bunch_of_settings') bunch_of_settings: bunch_of_settings = new bunch_of_settings(true);
   @StorageLink('universal_global_custom_ua_gateway') now_global_custom_UA: string = "";
   @State @Watch('on_select') selected_index: number = -1; // -1 for system default
-  @State list_of_user_agents: user_agent[] = this.bunch_of_user_agents.list_of_user_agents;
   @State default_pressing: boolean = false;
   @State UA_loaded_from_disk: boolean = false;
   // Colors
   @StorageProp('color_current_primary') color_current_primary: ResourceColor = $r('app.color.start_window_background');
   @StorageProp('color_current_secondary') color_current_secondary: ResourceColor = $r('app.color.block_color');
   @StorageProp('color_current_font') color_current_font: ResourceColor = $r('app.color.font_color_title');
-
 
   build() {
     Column({ space: 2.5 }) {
@@ -78,14 +75,12 @@ struct meowUAManager {
       .animation(animation_default())
 
       ForEach(
-        this.list_of_user_agents,
-        (_user_agent: user_agent, key: number) => {
-          meowUAButton({
-            selected_index: this.selected_index,
-            my_index: key,
-          })
-        },
-      )
+        this.bunch_of_user_agents.list_of_user_agents, (_user_agent: user_agent, key: number) => {
+        meowUAButton({
+          selected_index: this.selected_index,
+          my_index: key,
+        })
+      })
 
       Row() {
         Blank()
@@ -110,7 +105,6 @@ struct meowUAManager {
   async on_appear() {
     let custom_user_agents = await this.bunch_of_settings.get('custom_user_agents') as string;
     this.bunch_of_user_agents.import_string(custom_user_agents);
-    this.sync_list_of_user_agents();
     this.selected_index = await this.bunch_of_settings.get('custom_user_agents_selected_index') as number;
 
     this.UA_loaded_from_disk = true;
@@ -126,24 +120,17 @@ struct meowUAManager {
     } else {
       this.now_global_custom_UA = this.bunch_of_user_agents.list_of_user_agents[this.selected_index].user_agent_content;
     }
-    this.save_user_agents_to_kv_store();
-    this.sync_list_of_user_agents();
+    this.save_user_agents_to_settings();
   }
 
   add_new_custom_ua() {
     this.bunch_of_user_agents.add_user_agent(new user_agent(new Date().toLocaleString(),
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"));
-    this.sync_list_of_user_agents();
-    this.save_user_agents_to_kv_store();
+    this.save_user_agents_to_settings();
   }
 
   // Data utils
-
-  sync_list_of_user_agents() {
-    this.list_of_user_agents = this.bunch_of_user_agents.list_of_user_agents;
-  }
-
-  save_user_agents_to_kv_store() {
+  save_user_agents_to_settings() {
     this.bunch_of_settings.set('custom_user_agents', this.bunch_of_user_agents.export_string());
     this.bunch_of_settings.set('custom_user_agents_selected_index', this.selected_index);
   }
@@ -156,6 +143,7 @@ struct meowUAButton {
   @Link selected_index: number;
   @Prop my_index: number;
   @StorageLink('bunch_of_user_agents') bunch_of_user_agents: bunch_of_user_agents = new bunch_of_user_agents();
+  @StorageLink('bunch_of_settings') bunch_of_settings: bunch_of_settings = new bunch_of_settings(true);
   @State my_ua: user_agent = this.bunch_of_user_agents.list_of_user_agents[this.my_index];
   @State my_label: string = this.my_ua.label;
   @State my_content: string = this.my_ua.user_agent_content;
@@ -176,7 +164,6 @@ struct meowUAButton {
   @StorageProp('color_current_primary') color_current_primary: ResourceColor = $r('app.color.start_window_background');
   @StorageProp('color_current_secondary') color_current_secondary: ResourceColor = $r('app.color.block_color');
   @StorageProp('color_current_font') color_current_font: ResourceColor = $r('app.color.font_color_title');
-
 
   build() {
     Column() {
@@ -367,7 +354,7 @@ struct meowUAButton {
     this.my_content = this.edit_content;
     this.my_ua.label = this.edit_label;
     this.my_ua.user_agent_content = this.edit_content;
-    this.save_user_agents_to_kv_store();
+    this.save_user_agents_to_settings();
 
     if (this.selected_index == this.my_index) {
       this.set_global_UA_to_mine();
@@ -389,12 +376,12 @@ struct meowUAButton {
         // Refresh
       }
 
-      this.save_user_agents_to_kv_store();
+      this.save_user_agents_to_settings();
     }
   }
 
-  save_user_agents_to_kv_store() {
+  save_user_agents_to_settings() {
     console.log("[Meow][meowUAManager] Started to save custom user-agents to KVStore!")
-    kv_store_put("custom_user_agents", this.bunch_of_user_agents.export_string());
+    this.bunch_of_settings.set('custom_user_agents', this.bunch_of_user_agents.export_string());
   }
 }
