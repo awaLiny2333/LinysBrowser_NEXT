@@ -8,7 +8,7 @@ struct linysLink {
   @Prop text: ResourceStr = $r('app.string.HomeAbility_label');
   @Prop color: ResourceColor = "";
   @Prop max_lines: number = 1;
-  @Prop font_weight: FontWeight = FontWeight.Normal;
+  @Prop font_weight: FontWeight = FontWeight.Regular;
   @State link: string = "huawei.com";
   @StorageLink('universal_new_tab_gateway') universal_new_tab_gateway: string = "";
   // In fact this param is designed for closing some opened panel
