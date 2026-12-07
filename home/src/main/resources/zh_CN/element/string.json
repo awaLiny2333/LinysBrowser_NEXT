@@ -305,6 +305,10 @@
       "value": "管理 JavaScript  󰄪"
     },
     {
+      "name": "Settings_category_experience_zoom_control_access",
+      "value": "允许缩放网页"
+    },
+    {
       "name": "Settings_category_accessibility",
       "value": "辅助"
     },
@@ -343,10 +347,6 @@
     {
       "name": "Settings_category_accessibility_keyShortcuts_manage",
       "value": "快捷键管理  󰌐"
-    },
-    {
-      "name": "Settings_category_accessibility_keyShortcuts_zoom_control_access",
-      "value": "允许快捷键缩放网页"
     },
     {
       "name": "Settings_category_appearance",

@@ -149,6 +149,11 @@ export const defaultMooSymbolSize = 31;
  */
 export const meowButtonsIconArray: [string, Resource][] = Array.from(unifiedButtonIconMatches.entries());
 
+// Web
+
+export const minimumScaleLevel: number = 30;
+export const maximumWebScaleLevel: number = 500;
+
 // Tabs
 
 /**

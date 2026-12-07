@@ -301,6 +301,10 @@
       "value": "JavaScript manager"
     },
     {
+      "name": "Settings_category_experience_zoom_control_access",
+      "value": "Allow web zoom"
+    },
+    {
       "name": "Settings_category_experience_advanced_Js_manage",
       "value": "Manage JavaScript  󰄪"
     },
@@ -343,10 +347,6 @@
     {
       "name": "Settings_category_accessibility_keyShortcuts_manage",
       "value": "Manage shortcuts  󰌐"
-    },
-    {
-      "name": "Settings_category_accessibility_keyShortcuts_zoom_control_access",
-      "value": "Allow shortcuts web zoom"
     },
     {
       "name": "Settings_category_appearance",

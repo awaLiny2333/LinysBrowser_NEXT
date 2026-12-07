@@ -175,6 +175,13 @@ struct SettingsExperience {
             requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_JAVASCRIPTS, undefined, true);
           }
         });
+        MooSwitch({
+          text: $r('app.string.Settings_category_experience_zoom_control_access'),
+          isOn: this.mySettings.settingsData[87].value as boolean,
+          onChange: (r) => {
+            this.mySettings.setByIndex(87, r);
+          }
+        });
       };
     };
   }

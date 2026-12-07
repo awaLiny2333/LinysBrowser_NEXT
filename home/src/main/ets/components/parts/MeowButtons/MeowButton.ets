@@ -2,13 +2,14 @@ import lazy { Context } from '@ohos.abilityAccessCtrl';
 import lazy { meow, meowLevel } from '../../../catstypicalframework/utils/catsLogger';
 import lazy { scanDefault } from '../../../catstypicalframework/utils/scan';
 import lazy { defaultInnerRadius } from '../../../catstypicalframework/utils/ui';
-import lazy { domainOf, isLegalUrl } from '../../../catstypicalframework/utils/url';
+import lazy { domainOf } from '../../../catstypicalframework/utils/url';
 import lazy { scanCustom } from '../../../dialogs/public/WoofScan/WoofCustomScan';
 import lazy { openDialogRequestType } from '../../../hosts/system/dialogs/classes/meowDialogManager';
 import lazy { requestDialog } from '../../../hosts/system/dialogs/scripts/dialog';
 import lazy { ALL_WINDOW_ORIENTATIONS, meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
 import lazy { AddressBarStatuses } from '../../../hosts/system/windows/scripts/addressBarStatuses';
 import { getCreateMyApp } from '../../../hosts/system/windows/scripts/helpers';
+import lazy { meowManagedSettings } from '../../../hosts/userdata/settings/classes/meowManagedSettings';
 import { defaultMooSymbolSize, fontSizeSymbol, getButtonIcon, meowThemeColorType, standardSpacing, UnifiedButtonsType } from '../../constants';
 import { defaultAnimation, getColor, getMySettings, isTabsStyleVertical, useEffects } from '../../settings';
 
@@ -18,6 +19,7 @@ struct MeowButton {
   @Param @Require type: string;
   // Hosts
   @Param @Require myUi: meowUiHost;
+  @Local mySettings: meowManagedSettings = getMySettings();
 
   build() {
     if (this.showMe) {
@@ -308,9 +310,9 @@ struct MeowButton {
       case UnifiedButtonsType.SEARCH_IN_PAGE:
         return this.myUi.inPageSearchShow;
       case UnifiedButtonsType.ZOOM_IN:
-        return (this.myUi.myTabs.currentTab?.webScale || 100) > 100;
+        return (this.myUi.myTabs.currentTab?.zoomLevel || 100) > 100;
       case UnifiedButtonsType.ZOOM_OUT:
-        return (this.myUi.myTabs.currentTab?.webScale || 100) < 100;
+        return (this.myUi.myTabs.currentTab?.zoomLevel || 100) < 100;
       default:
         return undefined;
     }
@@ -338,9 +340,9 @@ struct MeowButton {
       case UnifiedButtonsType.QRCODE:
         return this.myUi.myTabs.currentTab != undefined;
       case UnifiedButtonsType.ZOOM_IN:
-        return this.myUi.myTabs.currentTab != undefined;
+        return this.myUi.myTabs.currentTab != undefined && this.mySettings.settingsData[87].value as boolean;
       case UnifiedButtonsType.ZOOM_OUT:
-        return this.myUi.myTabs.currentTab != undefined;
+        return this.myUi.myTabs.currentTab != undefined && this.mySettings.settingsData[87].value as boolean;
       case UnifiedButtonsType.PIN_SHORTCUT:
         return this.myUi.myTabs.currentTab != undefined && !this.myUi.myTabs.currentTab?.fetchingShortcutIcon;
       case UnifiedButtonsType.SCAN:

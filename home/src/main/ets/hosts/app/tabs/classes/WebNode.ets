@@ -17,6 +17,7 @@ import lazy { defaultAnimation, getColor, getMySettings, isPreferRightHand, useE
 import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
 import lazy { contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
 import { meowTabInfo } from './meowTabInfo';
+import { KeyCode } from '@kit.InputKit';
 
 @ComponentV2
 struct MeowWeb {
@@ -31,9 +32,8 @@ struct MeowWeb {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Web({ src: this.pk.url || '', controller: this.pk.controller })
-        .scale({ x: this.pk.webScale / 100, y: this.pk.webScale / 100, z: 1, centerX: 0, centerY: 0 })
-        .width(`${10000 / this.pk.webScale}%`)
-        .height(`${10000 / this.pk.webScale}%`)
+        .width('100%')
+        .height('100%')
         .mediaPlayGestureAccess(false)
         .geolocationAccess(true)
         .databaseAccess(true)
@@ -48,7 +48,24 @@ struct MeowWeb {
         .javaScriptAccess(!this.pk.xJS)
         .imageAccess(!this.pk.xImage)
         .onlineImageAccess(!this.pk.xImage)
-        .zoomControlAccess(getMySettings().settingsData[87].value as boolean) // Block Ctrl + - and mouse wheel
+        .zoomControlAccess(getMySettings().settingsData[87].value as boolean) // Allow / block zoom
+        .onKeyEvent((event) => {
+          // Listen to ctrl +-
+          // TODO: this is to keep the time order correct, NOT ELEGENT
+          setTimeout(() => {
+            let ctrl: boolean | undefined = false;
+            try {
+              ctrl = event.type === KeyType.Down && event.getModifierKeyState && event.getModifierKeyState(['Ctrl']);
+            } catch (e) {
+              // something went wrong. perhaps getModifierKeyState is not happy? Ignore it.
+            }
+            const plusMinus = event.keyCode === KeyCode.KEYCODE_MINUS || event.keyCode === KeyCode.KEYCODE_EQUALS || event.keyCode === KeyCode.KEYCODE_NUMPAD_SUBTRACT || event.keyCode === KeyCode.KEYCODE_NUMPAD_ADD;
+            if (ctrl && plusMinus) {
+              // Perhaps a Zoom event!
+              this.pk.updateWebZoomLevel();
+            }
+          }, 10);
+        })
         .onDrop(() => {
           clearTimeout(this.pk.myUi.dropHoverFlipTimeoutId);
           animateToImmediately(defaultAnimation(), () => {
@@ -397,7 +414,8 @@ struct MeowWeb {
 
         // The row of copy image, save and things.
         oopsPreviewActionsImage({
-          tabInfo: this.pk, content: source,
+          tabInfo: this.pk,
+          content: source,
           requestVisit: (url) => {
             this.pk.myUi.openNewTab(url);
           },

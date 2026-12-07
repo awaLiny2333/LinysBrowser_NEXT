@@ -20,6 +20,11 @@ import lazy { getMyDawn } from "../../downloads/scripts/helper";
 import lazy { disableImages, disableJS, forceDark, viewableSchemes } from "../scripts/helpers";
 import lazy { getCurrentAppUserAgent, intelligentTrackingPrevention, recordNewHistoryFromSettings, useAdBlock, userAgent4Slim, userAgent4SlimEnabled, userAgentRuleList, userHomeUrl, userNewTabUrl } from "../settings";
 import lazy { TabNodeController } from "./WebNode";
+interface getZoomLevelResult {
+  code: string,
+  message: string,
+  zoomLevel: number;
+}
 
 @ObservedV2
 export class meowTabInfo {
@@ -39,7 +44,7 @@ export class meowTabInfo {
   @Trace progress: number = -1; // -1 for not loading, other positive values from 0 ~ 100 is the progress for loading.
   @Trace canBack: boolean = false;
   @Trace canForw: boolean = false;
-  @Trace webScale: number = 100;
+  @Trace zoomLevel: number = 100; // This is only a record of status, changing this won't trigger any action.
   // Popup
   @Trace showingPopup: boolean = false;
   @Trace popupController: WebviewController | undefined;
@@ -755,21 +760,50 @@ export class meowTabInfo {
     const newForceDark = forceDark(this.url);
     if (oldForceDark != newForceDark) {
       this.forceDark = newForceDark;
-      meow(`forceDark changed from [${oldForceDark}] to [${newForceDark}] for [${this.url}]!`, 'meowTabInfo][updateWebUiStatuses');
+      meow(`forceDark changed from [${oldForceDark}] to [${newForceDark}] for [${this.url}]!`, 'meowTabInfo][updateWebSettings');
     }
 
     const oldDisImage = this.xImage;
     const newDisImage = disableImages(this.url);
     if (oldDisImage != newDisImage) {
       this.xImage = newDisImage;
-      meow(`xImage changed from [${oldDisImage}] to [${newDisImage}] for [${this.url}]!`, 'meowTabInfo][updateWebUiStatuses');
+      meow(`xImage changed from [${oldDisImage}] to [${newDisImage}] for [${this.url}]!`, 'meowTabInfo][updateWebSettings');
     }
 
     const oldDisJS = this.xJS;
     const newDisJS = disableJS(this.url);
     if (oldDisJS != newDisJS) {
       this.xJS = newDisJS;
-      meow(`xJS changed from [${oldDisJS}] to [${newDisJS}] for [${this.url}]!`, 'meowTabInfo][updateWebUiStatuses');
+      meow(`xJS changed from [${oldDisJS}] to [${newDisJS}] for [${this.url}]!`, 'meowTabInfo][updateWebSettings');
+    }
+
+    this.updateWebZoomLevel();
+  }
+
+  /**
+   * Updates the current web page zoom level using AIPageCommand, to this.zoomLevel.
+   */
+  async updateWebZoomLevel() {
+    if (!this.controller) {
+      return;
+    }
+    // Get current zoom level.
+    try {
+      await this.controller.executeAIPageCommand('{ "method": "getZoomLevel" }')
+        .then((result) => {
+          meow(`getZoomLevel result = ${result}`, 'meowTabInfo][updateWebZoomLevel');
+          if (result) {
+            const r: getZoomLevelResult = JSON.parse(result);
+            if (r && typeof r.zoomLevel === 'number' && !Number.isNaN(r.zoomLevel)) {
+              this.zoomLevel = Math.round(r.zoomLevel * 10) * 10;
+            }
+          }
+        })
+        .catch((e: BusinessError) => {
+          meow(`getZoomLevel failed, error = ${e}`, 'meowTabInfo][updateWebZoomLevel', meowLevel.ERROR);
+        });
+    } catch (e) {
+      meow(`executeAIPageCommand execution failed, error = ${e}`, 'meowTabInfo][updateWebZoomLevel', meowLevel.ERROR);
     }
   }
 
@@ -881,22 +915,6 @@ export class meowTabInfo {
       this.searchIsDone = true;
     } catch (e) {
       meow(`Failed to cancel for [${this.searchedSearchKey}]: ${e}`, 'meowTabInfo][currentTabSearchCancel', meowLevel.ERROR);
-    }
-  }
-
-  /**
-   * Zoom in / out using javaScript injection.
-   * @param scale The scale number. The web would be zoomed to ${scale}%.
-   */
-  zoomByJs(scale: number) {
-    meow(`Zoom to ${scale}%`, 'meowTabInfo][zoom', meowLevel.WARN);
-    try {
-      let jsCode = `document.body.style.zoom = '${scale}%';`;
-      this.controller?.runJavaScript(jsCode).catch((e: BusinessError) => {
-        meow(`this.controller?.runJavaScript(jsCode) failed: ${e}`, 'meowTabInfo][zoom', meowLevel.ERROR);
-      });
-    } catch (e) {
-      meow(`zoom failed: ${e}`, 'meowTabInfo][zoom', meowLevel.ERROR);
     }
   }
 

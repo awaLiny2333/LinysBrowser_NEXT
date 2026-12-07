@@ -6,6 +6,7 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
 import lazy { listFilesUnderDir, readArrayBuffer, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import lazy { domainOf } from "../../../../catstypicalframework/utils/url";
 import lazy { archiveWeb, printWeb } from "../../../../catstypicalframework/utils/web";
+import { maximumWebScaleLevel, minimumScaleLevel } from "../../../../components/constants";
 import lazy { defaultAnimation } from "../../../../components/settings";
 import { meowUiHost } from "../../../system/windows/classes/meowUiHost";
 import lazy { getCreateMyApp } from "../../../system/windows/scripts/helpers";
@@ -426,6 +427,9 @@ export class meowTabsBunch {
     // Update UA
     this.currentTab.updateSlimOrHostUA();
 
+    // Update Zoom Level
+    this.currentTab.updateWebZoomLevel(); // Just for robustness
+
     // Check and attach
     if (this.currentNode) {
       this.currentNode.attachWeb();
@@ -508,17 +512,48 @@ export class meowTabsBunch {
     archiveWeb(this.currentTab?.controller);
   }
 
-  zoomInCurrent() {
-    if (this.currentTab && this.currentTab.webScale < 1000) {
-      this.currentTab.webScale += 10;
-      // this.currentTab.zoomByJs(this.currentTab.webScale);
-    }
+  currentTabControllerPresent() {
+    return this.currentTab && this.currentTab.controller;
   }
 
-  zoomOutCurrent() {
-    if (this.currentTab && this.currentTab.webScale > 10) {
-      this.currentTab.webScale -= 10;
-      // this.currentTab.zoomByJs(this.currentTab.webScale);
+  async zoomInCurrent() {
+    if (!this.currentTabControllerPresent()) {
+      return;
+    }
+    if (this.currentTab && this.currentTab.zoomLevel < maximumWebScaleLevel) {
+      this.currentTab.zoomLevel += 10;
+    }
+    await this.zoomCurrent();
+  }
+
+  async zoomOutCurrent() {
+    if (!this.currentTabControllerPresent()) {
+      return;
+    }
+    if (this.currentTab && this.currentTab.zoomLevel > minimumScaleLevel) {
+      this.currentTab.zoomLevel -= 10;
+    }
+    await this.zoomCurrent();
+  }
+
+  /**
+   * Use AIPageCommand to zoom current tab to this.currentTab.webScale / 100.
+   */
+  async zoomCurrent() {
+    if (!this.currentTabControllerPresent()) {
+      return;
+    }
+    try {
+      const command = `{
+        "method": "setZoomLevel",
+        "params": {
+          "zoomLevel": ${this.currentTab!.zoomLevel / 100}
+        }
+      }`;
+      let result: string = await this.currentTab!.controller!.executeAIPageCommand(command);
+      meow(`zoomCurrent(${this.currentTab!.zoomLevel / 100}) executeAIPageCommand result: ${result}`, 'meowTabBunch');
+    } catch (error) {
+      meow(`zoomCurrent(${this.currentTab!.zoomLevel / 100}) executeAIPageCommand ErrorCode: ${(error as BusinessError).code}, Message: ${(error as BusinessError).message}`, 'meowTabBunch', meowLevel.ERROR);
     }
   }
 

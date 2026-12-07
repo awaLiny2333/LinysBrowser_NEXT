@@ -34,7 +34,7 @@ export struct MooSoloWeb {
   build() {
     Web({ src: '', controller: this.controllerMeow })
       .databaseAccess(true)
-      .zoomControlAccess(getMySettings().settingsData[87].value as boolean) // Block Ctrl + - and mouse wheel
+      .zoomControlAccess(getMySettings().settingsData[87].value as boolean) // Allow / block zoom
       .fileAccess(true)
       .domStorageAccess(true)
       .mixedMode(MixedMode.All)
