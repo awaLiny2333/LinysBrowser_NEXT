@@ -1,4 +1,5 @@
 import lazy { webview } from "@kit.ArkWeb";
+import { meow } from "../../../catstypicalframework/utils/catsLogger";
 import { MooStringPairArrayList } from "../../../components/common/MooStringPairArrayList";
 import { MooSwitch } from "../../../components/common/MooSwitch";
 import { standardComponentHeight, standardSpacing } from "../../../components/constants";
@@ -71,8 +72,12 @@ struct WoofQuickUAPanel {
 
   build() {
     WoofUniFrame({
-      controller: this.controller, title: $r('app.string.QuickUA'), shiftBackgroundColor: true, myUi: this.myUi,
-      tutorial: `󰈈  ${this.tabUa}`, showTutorial: true
+      controller: this.controller,
+      title: $r('app.string.QuickUA'),
+      shiftBackgroundColor: true,
+      myUi: this.myUi,
+      tutorial: `󰈈  ${this.tabUa}`,
+      showTutorial: true
     }) {
       Stack() {
         MooSwitch({
@@ -82,16 +87,22 @@ struct WoofQuickUAPanel {
             if (c) {
               // turn on.
               if (this.tabInfo?.lockedOverrideUA === undefined) {
+                // triggered by clicking the toggle itself
                 this.onSelect(SYSTEM, false);
                 this.selectedIndexUA = SYSTEM;
+              } else {
+                // triggered by clicking a UA from below
               }
+              meow('UA Override ON', 'WoofQuickUA');
             } else {
               // turn off.
               if (this.tabInfo) {
                 this.tabInfo.lockedOverrideUA = undefined;
                 this.tabInfo.updateSlimOrHostUA();
+                this.tabInfo.saveWebState('WoofQuickUA');
               }
               this.callClose();
+              meow('UA Override OFF', 'WoofQuickUA');
             }
           }
         })

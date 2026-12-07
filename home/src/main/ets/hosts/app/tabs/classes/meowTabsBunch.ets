@@ -89,7 +89,7 @@ export class meowTabsBunch {
     // Read tabs
     const tabs2bAdded: meowTabInfo[] = [];
     const files = await listFilesUnderDir(dir) || [];
-    const baseFiles = files.filter(name => (!name.endsWith('l') && name != 'stat')); // Filter out 'url' and 'label', which both end with 'l'.
+    const baseFiles = files.filter(name => (!name.endsWith('l') && !name.endsWith('ua') && name != 'stat')); // Filter out 'url' and 'label', which both end with 'l', and filter out ua
     baseFiles.sort((a, b) => a.localeCompare(b));
 
     // Use parallel promises to accelerate.

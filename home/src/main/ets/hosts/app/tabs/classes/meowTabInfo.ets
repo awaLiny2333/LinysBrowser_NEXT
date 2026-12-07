@@ -183,17 +183,21 @@ export class meowTabInfo {
       meow(`Layer-3 startIcon fallback failed: ${e}`, 'resolveShortcutIcon', meowLevel.ERROR);
     }
     if (drawableDesc) {
-      imgPixelMap = drawableDesc.getPixelMap();
-      const p = await packToFileFromPixelMap(imgPixelMap, targetPath);
-      imgPixelMap.release();
-      if (p) {
-        meow(`Shortcut icon resolved via ctx.resourceManager.getDrawableDescriptor($r('app.media.startIcon').id); → ${p}`, 'resolveShortcutIcon');
-        this.fetchingShortcutIcon = false;
-        return p;
+      try {
+        imgPixelMap = drawableDesc.getPixelMap();
+        const p = await packToFileFromPixelMap(imgPixelMap, targetPath);
+        imgPixelMap.release();
+        if (p) {
+          meow(`Shortcut icon resolved via ctx.resourceManager.getDrawableDescriptor($r('app.media.startIcon').id); → ${p}`, 'resolveShortcutIcon');
+          this.fetchingShortcutIcon = false;
+          return p;
+        }
+      } catch (e) {
+        meow(`Layer-3 startIcon fallback failed @ getPixelMap: ${e}`, 'resolveShortcutIcon', meowLevel.ERROR);
       }
     }
 
-    // Give up.l
+    // Give up.
     this.fetchingShortcutIcon = false;
     return undefined;
   }
@@ -307,6 +311,19 @@ export class meowTabInfo {
     }
     const statePath = `${this.myUi.myTabs.workingDir}/${this.webStateId}`;
 
+    // Web state read fail, or too large. Load the URL (Give up history stack).
+    const uaPath = `${this.myUi.myTabs.workingDir}/${this.webStateId}_ua`;
+    const uaBuffer = await readArrayBuffer(uaPath);
+    let ua: string | undefined;
+    if (uaBuffer) {
+      try {
+        ua = fastbuffer.from(uaBuffer).toString(); // Set UA override
+        this.overrideTabUA(ua);
+      } catch (e) {
+        meow(`Set initial UA failed: ${e}.`, 'meowTabInfo][restoreWebState', meowLevel.ERROR);
+      }
+    }
+
     // Read and restore web state.
     const arrayBuffer = await readArrayBuffer(statePath);
     if (arrayBuffer && arrayBuffer.byteLength < 512000) {
@@ -342,9 +359,9 @@ export class meowTabInfo {
    * @returns True if succeeded, false if failed.
    */
   async saveWebState(sourceInfo: string = 'x') {
-    if (!this.isActive) {
-      return false;
-    }
+    if (!this.isActive) return false;
+    if (this.restoringWebState) return false;
+
     const startTime = Date.now();
 
     let state: Uint8Array = new Uint8Array();
@@ -362,14 +379,23 @@ export class meowTabInfo {
     const statePath = `${wDir}/${this.webStateId}`;
     const labelPath = `${wDir}/${this.webStateId}_label`;
     const urlPath = `${wDir}/${this.webStateId}_url`;
+    const uaPath = `${wDir}/${this.webStateId}_ua`;
 
     // NOTE: Notice that labelPath and urlPath both ends with letter 'l'!
 
-    await Promise.all([
+    let tasks = [
       saveHybridSafe(statePath, state.buffer, true),
       saveHybridSafe(labelPath, label, true),
-      saveHybridSafe(urlPath, url, true)
-    ]);
+      saveHybridSafe(urlPath, url, true),
+    ];
+    if (this.lockedOverrideUA == undefined) {
+      // Remove UA from disk (if exist)
+      tasks.push(unlinkFile(uaPath));
+    } else {
+      // Override UA set
+      tasks.push(saveHybridSafe(uaPath, this.lockedOverrideUA, true));
+    }
+    await Promise.all(tasks);
 
     meow(`Saved webstate to disk:       [${label}](${url}) (${Date.now() - startTime} ms)`, `meowTabInfo][saveWebState][${sourceInfo}`, meowLevel.WARN);
     return true;
@@ -384,11 +410,13 @@ export class meowTabInfo {
     const statePath = `${wDir}/${this.webStateId}`;
     const labelPath = `${wDir}/${this.webStateId}_label`;
     const urlPath = `${wDir}/${this.webStateId}_url`;
+    const uaPath = `${wDir}/${this.webStateId}_ua`;
 
     await Promise.all([
       unlinkFile(statePath),
       unlinkFile(labelPath),
-      unlinkFile(urlPath)
+      unlinkFile(urlPath),
+      unlinkFile(uaPath)
     ]);
     return true;
   }
@@ -883,6 +911,7 @@ export class meowTabInfo {
     try {
       this.controller?.setCustomUserAgent(newUA);
       this.uaInTheory = newUA;
+      this.saveWebState('WoofQuickUA');
       meow(`Override tab user agent to: ${newUA}`, 'meowTabInfo][overrideTabUA');
     } catch (e) {
       meow(`Failed: ${e}`, 'meowTabInfo][overrideTabUA', meowLevel.ERROR);
