@@ -6,7 +6,7 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
 import lazy { listFilesUnderDir, readArrayBuffer, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import lazy { domainOf } from "../../../../catstypicalframework/utils/url";
 import lazy { archiveWeb, printWeb } from "../../../../catstypicalframework/utils/web";
-import { maximumWebScaleLevel, minimumScaleLevel } from "../../../../components/constants";
+import { maximumWebScaleLevel, minimumWebScaleLevel } from "../../../../components/constants";
 import lazy { defaultAnimation } from "../../../../components/settings";
 import { meowUiHost } from "../../../system/windows/classes/meowUiHost";
 import lazy { getCreateMyApp } from "../../../system/windows/scripts/helpers";
@@ -520,20 +520,22 @@ export class meowTabsBunch {
     if (!this.currentTabControllerPresent()) {
       return;
     }
-    if (this.currentTab && this.currentTab.zoomLevel < maximumWebScaleLevel) {
-      this.currentTab.zoomLevel += 10;
+    if (this.currentTab) {
+      await this.currentTab.updateWebZoomLevel();
+      this.currentTab.zoomLevel = Math.min(maximumWebScaleLevel, this.currentTab.zoomLevel + 10);
+      await this.zoomCurrent();
     }
-    await this.zoomCurrent();
   }
 
   async zoomOutCurrent() {
     if (!this.currentTabControllerPresent()) {
       return;
     }
-    if (this.currentTab && this.currentTab.zoomLevel > minimumScaleLevel) {
-      this.currentTab.zoomLevel -= 10;
+    if (this.currentTab) {
+      await this.currentTab.updateWebZoomLevel();
+      this.currentTab.zoomLevel = Math.max(minimumWebScaleLevel, this.currentTab.zoomLevel - 10);
+      await this.zoomCurrent();
     }
-    await this.zoomCurrent();
   }
 
   /**
@@ -544,12 +546,7 @@ export class meowTabsBunch {
       return;
     }
     try {
-      const command = `{
-        "method": "setZoomLevel",
-        "params": {
-          "zoomLevel": ${this.currentTab!.zoomLevel / 100}
-        }
-      }`;
+      const command = `{ "method": "setZoomLevel", "params": { "zoomLevel": ${this.currentTab!.zoomLevel / 100} } }`;
       let result: string = await this.currentTab!.controller!.executeAIPageCommand(command);
       meow(`zoomCurrent(${this.currentTab!.zoomLevel / 100}) executeAIPageCommand result: ${result}`, 'meowTabBunch');
     } catch (error) {

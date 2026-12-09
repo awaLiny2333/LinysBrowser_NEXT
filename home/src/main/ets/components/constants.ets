@@ -151,7 +151,7 @@ export const meowButtonsIconArray: [string, Resource][] = Array.from(unifiedButt
 
 // Web
 
-export const minimumScaleLevel: number = 30;
+export const minimumWebScaleLevel: number = 30;
 export const maximumWebScaleLevel: number = 500;
 
 // Tabs
