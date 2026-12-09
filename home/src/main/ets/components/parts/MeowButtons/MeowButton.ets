@@ -227,7 +227,7 @@ struct MeowButton {
           meow(`!iconPath, what happened?`, 'MeowButton', meowLevel.ERROR);
           break;
         }
-        requestDialog(this.myUi.myDialog, openDialogRequestType.PIN_SHORTCUT, [url, `󰊴 ${title}`, iconPath], true);
+        requestDialog(this.myUi.myDialog, openDialogRequestType.PIN_SHORTCUT, [url, `󰊴 ${title}`, iconPath]);
         break;
       case UnifiedButtonsType.WEB_STORAGE:
         // Open storage management page.
@@ -242,13 +242,16 @@ struct MeowButton {
             scanUrl = result.originalValue;
           }
           if (scanUrl) {
-            requestDialog(this.myUi.myDialog, openDialogRequestType.JUMP, ['', scanUrl], true);
+            requestDialog(this.myUi.myDialog, openDialogRequestType.JUMP, ['', scanUrl]);
             meow(`scanResultData.originalValue = [${scanUrl}]!`, 'MeowButton][Scan', meowLevel.WARN);
           }
         } else {
           // Request custom scan.
           scanCustom(this.myUi);
         }
+        break;
+      case UnifiedButtonsType.PERMISSIONS_MANAGE:
+        requestDialog(this.myUi.myDialog, openDialogRequestType.PERMISSIONS_MANAGE, domainOf(this.myUi.myTabs.currentTab?.url));
         break;
       default:
         break;

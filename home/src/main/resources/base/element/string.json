@@ -533,6 +533,14 @@
       "value": "View & manage  󰀩"
     },
     {
+      "name": "Settings_category_security_permissions",
+      "value": "Permissions"
+    },
+    {
+      "name": "Settings_category_security_permissions_viewManage",
+      "value": "View & manage  󰀩"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "Cardboard Box"
     },

@@ -79,6 +79,7 @@ export enum UnifiedButtonsType {
   PIN_SHORTCUT = 'SCT',
   WEB_STORAGE = 'STG',
   SCAN = 'SCN',
+  PERMISSIONS_MANAGE = 'PMM',
   EXTENSIONS = 'EXT',
 }
 
@@ -122,6 +123,7 @@ unifiedButtonIconMatches.set(UnifiedButtonsType.ZOOM_OUT, $r('sys.symbol.minus')
 unifiedButtonIconMatches.set(UnifiedButtonsType.PIN_SHORTCUT, $r('sys.symbol.plus_viewfinder'));
 unifiedButtonIconMatches.set(UnifiedButtonsType.WEB_STORAGE, $r('sys.symbol.externaldrive'));
 unifiedButtonIconMatches.set(UnifiedButtonsType.SCAN, $r('sys.symbol.line_viewfinder'));
+unifiedButtonIconMatches.set(UnifiedButtonsType.PERMISSIONS_MANAGE, $r('sys.symbol.lock'));
 unifiedButtonIconMatches.set(UnifiedButtonsType.EXTENSIONS, $r('sys.symbol.root'));
 
 /**

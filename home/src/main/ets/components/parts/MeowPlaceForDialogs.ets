@@ -22,6 +22,7 @@ import lazy { WoofHomepageDialog } from '../../dialogs/settings/WoofHomepage/Woo
 import lazy { WoofJavaScriptsDialog } from '../../dialogs/settings/WoofJavaScripts/WoofJavaScripts';
 import lazy { WoofKeyShortcutsDialog } from '../../dialogs/settings/WoofKeyShortcuts/WoofKeyShortcuts';
 import lazy { WoofButtonsDialog } from '../../dialogs/settings/WoofMeowButtons/ButtonsManager';
+import lazy { WoofPermissionSettingsDialog } from '../../dialogs/settings/WoofPermissionSettings/WoofPermissionSettings';
 import lazy { WoofWebImagesDialog } from '../../dialogs/settings/WoofWebImages/WoofWebImages';
 import lazy { WoofWebStorageDialog } from '../../dialogs/settings/WoofWebStorage/WoofWebStorage';
 import lazy { WoofDownloadAskDialog } from '../../dialogs/web/misc/WoofDownloadAsk';
@@ -280,6 +281,12 @@ struct MeowPlaceForDialogs {
     // height: '95%',
     cornerRadius: defaultRoundedRadius + 4,
   });
+  woofPermissionSettingsDialogController: CustomDialogController = new CustomDialogController({
+    builder: WoofPermissionSettingsDialog({ myUi: this.myUi }),
+    alignment: DialogAlignment.Center,
+    width: '95%',
+    cornerRadius: defaultRoundedRadius + 4,
+  });
 
   build() {
     // Nothing
@@ -408,6 +415,9 @@ struct MeowPlaceForDialogs {
         break;
       case openDialogRequestType.SCAN:
         this.woofCustomScanDialogController.open();
+        break;
+      case openDialogRequestType.PERMISSIONS_MANAGE:
+        this.woofPermissionSettingsDialogController.open();
         break;
       default:
         break;

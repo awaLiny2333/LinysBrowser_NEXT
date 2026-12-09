@@ -533,6 +533,14 @@
       "value": "查看和管理  󰀩"
     },
     {
+      "name": "Settings_category_security_permissions",
+      "value": "权限"
+    },
+    {
+      "name": "Settings_category_security_permissions_viewManage",
+      "value": "查看和管理  󰀩"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "纸箱"
     },

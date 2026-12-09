@@ -120,6 +120,7 @@ export enum openDialogRequestType {
   PIN_SHORTCUT = 'PIN_SHORTCUT',
   WEB_STORAGE = 'WEB_STORAGE',
   SCAN = 'SCAN',
+  PERMISSIONS_MANAGE = 'PERMISSIONS_MANAGE'
 }
 
 // This should be carefully maintained each time we mess around with dialogs!!

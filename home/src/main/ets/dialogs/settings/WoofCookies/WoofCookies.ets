@@ -118,7 +118,7 @@ struct CookiesPanel {
         this.getUIContext().getFocusController().requestFocus(this.searchInputId);
       }
     } catch (e) {
-      meow(`this.getUIContext().getFocusController().requestFocus("${this.searchInputId}"); failed: ${e}`, 'WoofHistory][Panel', meowLevel.ERROR);
+      meow(`this.getUIContext().getFocusController().requestFocus("${this.searchInputId}"); failed: ${e}`, 'WoofCookies][Panel', meowLevel.ERROR);
     }
   }
 }
