@@ -210,10 +210,10 @@ struct MeowButton {
         requestDialog(this.myUi.myDialog, openDialogRequestType.ZONES);
         break;
       case UnifiedButtonsType.ZOOM_IN:
-        this.myUi.myTabs.zoomInCurrent();
+        await this.myUi.myTabs.zoomInCurrent();
         break;
       case UnifiedButtonsType.ZOOM_OUT:
-        this.myUi.myTabs.zoomOutCurrent();
+        await this.myUi.myTabs.zoomOutCurrent();
         break;
       case UnifiedButtonsType.PIN_SHORTCUT:
         // Grab basic info.
