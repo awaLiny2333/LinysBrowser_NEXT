@@ -18,6 +18,7 @@ import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
 import lazy { contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
 import { meowTabInfo } from './meowTabInfo';
 import { KeyCode } from '@kit.InputKit';
+import { common } from '@kit.AbilityKit';
 
 @ComponentV2
 struct MeowWeb {
@@ -124,7 +125,7 @@ struct MeowWeb {
           return this.pk.requestLoad(event);
         })
         .onPermissionRequest((event) => {
-          this.pk.requestWebPermissions(event);
+          this.pk.requestWebPermissions(event, this.getUIContext().getHostContext() as common.UIAbilityContext);
         })
         .onScreenCaptureRequest((event) => {
           this.pk.requestScreenCapture(event);
