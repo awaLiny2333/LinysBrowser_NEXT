@@ -204,3 +204,27 @@ export const titleTopLeftRightMargin: Margin = {
 };
 
 export const defaultWindowTopDecorHeight = 36 + 2 * standardSpacing; // Measured by eyes :P
+
+// Wenb permission settings.
+
+export enum WebPermissionOption {
+  AUTO_PERMIT = 'P',
+  AUTO_DENY = 'D',
+  ASK_EACH_TIME = 'A'
+}
+export const webPermissionOptionsList = [WebPermissionOption.AUTO_PERMIT, WebPermissionOption.AUTO_DENY, WebPermissionOption.ASK_EACH_TIME];
+export const webPermissionOptionsResourceStrList = [$r('app.string.Settings_category_security_permissions_auto_permit'), $r('app.string.Settings_category_security_permissions_auto_deny'), $r('app.string.Settings_category_security_permissions_ask_each_time')];
+
+export enum WebPermissionEntry {
+  MIDI = 0,
+  VIDEO = 1,
+  AUDIO = 2,
+  SENSOR = 3,
+  SSL_ERROR = 4
+}
+export const webPermissionProtectedResources: Map<WebPermissionEntry, string> = new Map();
+webPermissionProtectedResources.set(WebPermissionEntry.MIDI, ProtectedResourceType.MidiSysex);
+webPermissionProtectedResources.set(WebPermissionEntry.VIDEO, ProtectedResourceType.VIDEO_CAPTURE);
+webPermissionProtectedResources.set(WebPermissionEntry.AUDIO, ProtectedResourceType.AUDIO_CAPTURE);
+webPermissionProtectedResources.set(WebPermissionEntry.SENSOR, ProtectedResourceType.SENSOR);
+export const webPermissionEntryTypeCount = 5; // Number of types of web permissions. EQUAL to the length of a valid latest string of settings (see defaultSettingsEntries).

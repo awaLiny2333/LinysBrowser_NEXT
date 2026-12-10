@@ -6,10 +6,13 @@ import lazy { certificateManager, certificateManagerDialog } from "@kit.DeviceCe
 import lazy { image } from "@kit.ImageKit";
 import lazy { scanBarcode } from "@kit.ScanKit";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
+import { requestUserPermissionFromProtectedResourceTypes } from "../../../../catstypicalframework/utils/permission";
 import lazy { icoArrayBufferToPixelMap } from "../../../../catstypicalframework/utils/resource";
 import lazy { addUnitsToSize, downloadFileHttp, packToFileFromPixelMap, readArrayBuffer, saveHybridSafe, unlinkFile } from "../../../../catstypicalframework/utils/storage";
-import lazy { domainOf } from "../../../../catstypicalframework/utils/url";
-import lazy { defaultAnimation } from "../../../../components/settings";
+import lazy { findAllIndices } from "../../../../catstypicalframework/utils/strings";
+import lazy { belongsToDomain, domainOf } from "../../../../catstypicalframework/utils/url";
+import lazy { WebPermissionEntry, WebPermissionOption, webPermissionProtectedResources } from "../../../../components/constants";
+import lazy { defaultAnimation, getMySettings } from "../../../../components/settings";
 import lazy { openDialogRequestType } from "../../../system/dialogs/classes/meowDialogManager";
 import lazy { requestDialog } from "../../../system/dialogs/scripts/dialog";
 import lazy { meowUiFullscreenStatus, meowUiHost } from "../../../system/windows/classes/meowUiHost";
@@ -59,6 +62,8 @@ export class meowTabInfo {
   @Trace inSlimUA: boolean = false; // Third priority.
   // Permissions
   allowedWebPermissions: string[] = [];
+  autoDenyWebPermissions: string[] = [];
+  sslPolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
   // History
   @Trace saveHistoryTimeoutId: number | undefined;
   lastSavedHistoryEntries: meowHistoryEntry[] = [];
@@ -622,12 +627,49 @@ export class meowTabInfo {
       }
 
       // Update allowed permissions.
-      // Clear the list if origin is new.
+      // Clear & reload the list if origin is new.
       const domainOld = this.domain;
       this.getUrlTitleFromController(); // Update class attributes.
       const domainNew = this.domain;
+
       if (domainOld != domainNew) {
-        this.allowedWebPermissions = []; // Reset permissions
+        // Reset permissions
+        this.allowedWebPermissions = [];
+        this.autoDenyWebPermissions = [];
+        this.sslPolicy = WebPermissionOption.ASK_EACH_TIME;
+
+        // Read site rules
+        for (const sitePermissionOption of getMySettings().settingsData[89].value as [string, string][]) {
+          if (belongsToDomain(urlNew || '', sitePermissionOption[0])) {
+            // Domain match!
+            // Auto Permits
+            const permits = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_PERMIT);
+            for (const entry of permits) {
+              if (webPermissionProtectedResources.has(entry)) {
+                // is one of Protected Resources
+                const prt = webPermissionProtectedResources.get(entry);
+                if (prt && !this.allowedWebPermissions.includes(prt)) {
+                  this.allowedWebPermissions.push(prt); // Mark Allowed.
+                }
+              } else if (entry == WebPermissionEntry.SSL_ERROR) {
+                this.sslPolicy = WebPermissionOption.AUTO_PERMIT;
+              }
+            }
+            // Auto Denies
+            const denies = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_DENY);
+            for (const entry of denies) {
+              if (webPermissionProtectedResources.has(entry)) {
+                // is one of Protected Resources
+                const prt = webPermissionProtectedResources.get(entry);
+                if (prt && !this.autoDenyWebPermissions.includes(prt)) {
+                  this.autoDenyWebPermissions.push(prt);
+                }
+              } else if (entry == WebPermissionEntry.SSL_ERROR) {
+                this.sslPolicy = WebPermissionOption.AUTO_DENY;
+              }
+            }
+          }
+        }
       }
 
       // Update Settings
@@ -1065,21 +1107,35 @@ export class meowTabInfo {
 
   requestSslError(event: SslErrorEvent) {
     if (event) {
-      requestDialog(this.myUi.myDialog, openDialogRequestType.SSL_ERROR, event, true);
+      if (this.sslPolicy == WebPermissionOption.AUTO_PERMIT) {
+        event.handler.handleConfirm();
+      } else if (this.sslPolicy == WebPermissionOption.AUTO_DENY) {
+        event.handler.handleCancel();
+      } else {
+        // Ask each time
+        requestDialog(this.myUi.myDialog, openDialogRequestType.SSL_ERROR, event, true);
+      }
     }
   }
 
-  requestWebPermissions(event: OnPermissionRequestEvent) {
-    // Check if some permissions are already allowed
+  async requestWebPermissions(event: OnPermissionRequestEvent, context: common.UIAbilityContext) {
+    // Check if some permissions are already allowed / auto denied
     let needFurtherAsk = false;
+    const allowBasket: string[] = [];
     for (const prt of event.request.getAccessibleResource()) { // prt for 'Protected Resource Type'
-      if (!this.allowedWebPermissions.includes(prt)) {
+      if (this.allowedWebPermissions.includes(prt)) {
+        // Auto allow
+        allowBasket.push(prt);
+      } else if (this.autoDenyWebPermissions.includes(prt)) {
+        // Auto deny, do nothing
+      } else {
         needFurtherAsk = true;
       }
     }
     if (!needFurtherAsk) {
-      event.request.grant(event.request.getAccessibleResource());
-      meow(`Directly granted: [${event.request.getAccessibleResource().join(', ')}]`, 'meowTabInfo][requestWebPermissions', meowLevel.WARN);
+      await requestUserPermissionFromProtectedResourceTypes(context, allowBasket);
+      event.request.grant(allowBasket);
+      meow(`Directly granted: [${allowBasket.join(', ')}]`, 'meowTabInfo][requestWebPermissions', meowLevel.WARN);
       return;
     }
     // Need further ask (new, not formerly allowed permissions), request a dialog.

@@ -2,7 +2,7 @@ import { common, Want } from '@kit.AbilityKit';
 import lazy { url } from '@kit.ArkTS';
 import { UIContext } from '@kit.ArkUI';
 import lazy { concatSearchWithEngine } from '../../hosts/app/tabs/scripts/searchEngines';
-import { getAbilityName, getBundleName } from './environment';
+import { getBundleName } from './environment';
 import lazy { HAS_NON_ASCII_REGEX, LEGAL_TOP_LEVEL_DOMAINS, punycodeEncode, SINGLE_LABEL_ALLOWLIST } from './url-ext';
 
 /**
@@ -41,8 +41,10 @@ export interface UnifiedDestinationResult {
 export function belongsToDomain(testUrl: string, domain: string) {
   try {
     const theUrl = url.URL.parseURL(testUrl);
-    const result = theUrl.host.endsWith(domain);
-    // console.log(`[belongsToDomain] [${testUrl}] host: (${theUrl.host}) ${result ? 'belongs to' : 'is not under'} [${domain}]`);
+    const host = theUrl.hostname.toLowerCase();
+    const d = domain.trim().toLowerCase().replace(/^\./, ''); // allow dot prefix
+    const result = host === d || host.endsWith('.' + d);
+    // console.log(`[belongsToDomain] [${testUrl}] host: (${theUrl.hostname}) ${result ? 'belongs to' : 'is not under'} [${domain}]`);
     return result;
   } catch (e) {
     // console.error(`[belongsToDomain] [${testUrl}]?→[${domain}] error: ${e}`);

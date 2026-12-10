@@ -17,6 +17,7 @@ import lazy { fastbuffer } from "@kit.ArkTS";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 import lazy { readArrayBuffer, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import { compareDiff } from "../../../../catstypicalframework/utils/strings";
+import { webPermissionEntryTypeCount, WebPermissionOption } from "../../../../components/constants";
 import { importResult } from "../../../system/resources/scripts/backup";
 import lazy { defaultSettingsEntries } from "../scripts/defaultSettingsEntries";
 import lazy { settingsParserJSON } from "../scripts/helpers";
@@ -103,10 +104,29 @@ export class meowManagedSettings {
     }
 
     changes.sort();
+    const patched = this.applyPatches();
 
     meow(`Loaded settings from ${settingsFilePath} (${Date.now() - startTime} ms)`, 'meowSettings][initFrom', meowLevel.INFO);
     this.ready = true;
+    if (patched) {
+      this.requestSaveToDisk();
+    }
     return { result: importResult.OK, changes: changes };
+  }
+
+  /**
+   * Apply patches to the settings data. E.g. putting more
+   */
+  applyPatches() {
+    let patched: boolean = false;
+    const webPermissionSettings: [string, string][] = this.settingsData[89].value as [string, string][];
+    for (let i = 0; i < webPermissionSettings.length; i++) {
+      if (webPermissionSettings[i][1].length < webPermissionEntryTypeCount) {
+        webPermissionSettings[i][1] = webPermissionSettings[i][1].padEnd(webPermissionEntryTypeCount, WebPermissionOption.ASK_EACH_TIME);
+        patched = true;
+      }
+    }
+    return patched;
   }
 
   /**
@@ -115,7 +135,7 @@ export class meowManagedSettings {
    *
    * Timeout for requestSaveToDisk is by default 250 ms for BOOLEAN and 500 ms for the rest.
    *
-   * @tutorial Does NOT accept arrays of strings. You should directly get the .value as string[] and directly modify its contents.
+   * @tutorial Does NOT accept arrays (string[] | [string, string][]). You should directly get the .value and directly modify its contents.
    * @param index The index of the setting to set.
    * @param value The value to set.
    */

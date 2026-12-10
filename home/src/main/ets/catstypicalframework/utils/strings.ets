@@ -166,3 +166,30 @@ export function addUnitsToSeconds(seconds: number): string {
 
   return `${hh}:${mm}:${ss}`;
 }
+
+/**
+ * Finds all zero-based indices of a target substring in a string.
+ *
+ * @param str The source string to search.
+ * @param target The substring to find. It must be non-empty; if it is empty,
+ *               an empty array is returned to avoid an infinite loop.
+ * @returns An array of zero-based indices where `target` occurs.
+ *          Returns an empty array if `target` is not found or is empty.
+ *
+ * @example
+ * findAllIndices("ABACA", "A"); // returns [0, 2, 4]
+ * @author DeepSeek @ Dec 11 2026.
+ */
+export function findAllIndices(str: string, target: string): number[] {
+  const result: number[] = [];
+  if (target.length === 0) {
+    return result;
+  }
+
+  let idx = str.indexOf(target);
+  while (idx !== -1) {
+    result.push(idx);
+    idx = str.indexOf(target, idx + target.length);
+  }
+  return result;
+}

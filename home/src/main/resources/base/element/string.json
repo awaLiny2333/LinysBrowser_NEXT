@@ -541,6 +541,38 @@
       "value": "View & manage  󰀩"
     },
     {
+      "name": "Settings_category_security_permissions_auto_permit",
+      "value": "󰀓  AUTO PERMIT"
+    },
+    {
+      "name": "Settings_category_security_permissions_auto_deny",
+      "value": "󰁖  AUTO DENY"
+    },
+    {
+      "name": "Settings_category_security_permissions_ask_each_time",
+      "value": "󰕴  Ask Each Time"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_midi",
+      "value": "MIDI"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_video",
+      "value": "Video"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_audio",
+      "value": "Audio"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_sensor",
+      "value": "Sensors"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_sslError",
+      "value": "SSL Errors"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "Cardboard Box"
     },

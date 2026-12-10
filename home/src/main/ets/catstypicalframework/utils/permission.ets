@@ -10,6 +10,7 @@ export function protectedResourceTypes_2_Permissions(prts: string[]) {
   let permissions: Permissions[] = [];
   for (const prt of prts) {
     switch (prt) {
+      // TODO: ProtectedResourceType.MidiSysex
       case ProtectedResourceType.AUDIO_CAPTURE:
         if (!permissions.includes('ohos.permission.MICROPHONE')) {
           permissions.push('ohos.permission.MICROPHONE');

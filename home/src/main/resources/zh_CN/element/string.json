@@ -541,6 +541,38 @@
       "value": "查看和管理  󰀩"
     },
     {
+      "name": "Settings_category_security_permissions_auto_permit",
+      "value": "󰀓  自动允许"
+    },
+    {
+      "name": "Settings_category_security_permissions_auto_deny",
+      "value": "󰁖  自动拒绝"
+    },
+    {
+      "name": "Settings_category_security_permissions_ask_each_time",
+      "value": "󰕴  每次询问"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_midi",
+      "value": "MIDI"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_video",
+      "value": "视频"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_audio",
+      "value": "音频"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_sensor",
+      "value": "传感器"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_sslError",
+      "value": "SSL 错误"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "纸箱"
     },

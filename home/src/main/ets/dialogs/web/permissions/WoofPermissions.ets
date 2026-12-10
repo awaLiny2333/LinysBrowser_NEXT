@@ -110,6 +110,8 @@ struct WoofPermissionsPanel {
     for (const permission of event.request.getAccessibleResource()) {
       if (this.tabInfo!.allowedWebPermissions.includes(permission)) {
         this.allowed.push(permission);
+      } else if (this.tabInfo!.autoDenyWebPermissions.includes(permission)) {
+        this.denied.push(permission);
       } else {
         p.push(permission); // Push to ask if not remembered to allow
       }
