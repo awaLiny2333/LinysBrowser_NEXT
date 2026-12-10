@@ -586,6 +586,7 @@ export class meowTabInfo {
     // Final update settings
     this.getUrlTitleFromController();
     this.updateWebSettings();
+    this.reloadPermissionSettings(this.domain, this.url);
 
     // Save history & web state
     this.tryPunchHistoryWebState(500, 'theEnd?');
@@ -631,45 +632,8 @@ export class meowTabInfo {
       const domainOld = this.domain;
       this.getUrlTitleFromController(); // Update class attributes.
       const domainNew = this.domain;
-
       if (domainOld != domainNew) {
-        // Reset permissions
-        this.allowedWebPermissions = [];
-        this.autoDenyWebPermissions = [];
-        this.sslPolicy = WebPermissionOption.ASK_EACH_TIME;
-
-        // Read site rules
-        for (const sitePermissionOption of getMySettings().settingsData[89].value as [string, string][]) {
-          if (belongsToDomain(urlNew || '', sitePermissionOption[0])) {
-            // Domain match!
-            // Auto Permits
-            const permits = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_PERMIT);
-            for (const entry of permits) {
-              if (webPermissionProtectedResources.has(entry)) {
-                // is one of Protected Resources
-                const prt = webPermissionProtectedResources.get(entry);
-                if (prt && !this.allowedWebPermissions.includes(prt)) {
-                  this.allowedWebPermissions.push(prt); // Mark Allowed.
-                }
-              } else if (entry == WebPermissionEntry.SSL_ERROR) {
-                this.sslPolicy = WebPermissionOption.AUTO_PERMIT;
-              }
-            }
-            // Auto Denies
-            const denies = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_DENY);
-            for (const entry of denies) {
-              if (webPermissionProtectedResources.has(entry)) {
-                // is one of Protected Resources
-                const prt = webPermissionProtectedResources.get(entry);
-                if (prt && !this.autoDenyWebPermissions.includes(prt)) {
-                  this.autoDenyWebPermissions.push(prt);
-                }
-              } else if (entry == WebPermissionEntry.SSL_ERROR) {
-                this.sslPolicy = WebPermissionOption.AUTO_DENY;
-              }
-            }
-          }
-        }
+        this.reloadPermissionSettings(domainNew, urlNew);
       }
 
       // Update Settings
@@ -682,6 +646,52 @@ export class meowTabInfo {
       meow(`onProgressChange: [${this.title}](${this.url})`, `meowTabInfo][onProgressChange`);
     } catch (e) {
       meow(`this.url = this.controller?.getUrl(); failed: ${e}`, `meowTabInfo][onProgressChange`, meowLevel.ERROR);
+    }
+  }
+
+  /**
+   * Reloads permission policies from settings.
+   * @param domainNew The current latest domain.
+   * @param urlNew The current latest url.
+   */
+  reloadPermissionSettings(domainNew: string | undefined, urlNew: string | undefined) {
+    meow(`Reload Permissions for [${domainNew}]...`, 'meowTabInfo][onProgressChange', meowLevel.WARN);
+    // Reset permissions
+    this.allowedWebPermissions = [];
+    this.autoDenyWebPermissions = [];
+    this.sslPolicy = WebPermissionOption.ASK_EACH_TIME;
+
+    // Read site rules
+    for (const sitePermissionOption of getMySettings().settingsData[89].value as [string, string][]) {
+      if (belongsToDomain(urlNew || '', sitePermissionOption[0])) {
+        // Domain match!
+        // Auto Permits
+        const permits = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_PERMIT);
+        for (const entry of permits) {
+          if (webPermissionProtectedResources.has(entry)) {
+            // is one of Protected Resources
+            const prt = webPermissionProtectedResources.get(entry);
+            if (prt && !this.allowedWebPermissions.includes(prt)) {
+              this.allowedWebPermissions.push(prt); // Mark Allowed.
+            }
+          } else if (entry == WebPermissionEntry.SSL_ERROR) {
+            this.sslPolicy = WebPermissionOption.AUTO_PERMIT;
+          }
+        }
+        // Auto Denies
+        const denies = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_DENY);
+        for (const entry of denies) {
+          if (webPermissionProtectedResources.has(entry)) {
+            // is one of Protected Resources
+            const prt = webPermissionProtectedResources.get(entry);
+            if (prt && !this.autoDenyWebPermissions.includes(prt)) {
+              this.autoDenyWebPermissions.push(prt);
+            }
+          } else if (entry == WebPermissionEntry.SSL_ERROR) {
+            this.sslPolicy = WebPermissionOption.AUTO_DENY;
+          }
+        }
+      }
     }
   }
 
