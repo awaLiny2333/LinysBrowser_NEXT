@@ -176,7 +176,10 @@ struct PermissionSettingsPanel {
   @Builder
   permissionSelect(item: RepeatItem<[string, string]>, type: WebPermissionEntry) {
     Select(this.selectOptionsList)
-      .selectedOptionBgColor(getColor(meowThemeColorType.PRIMARY))
+      .menuBackgroundBlurStyle(useEffects() ? BlurStyle.COMPONENT_ULTRA_THICK : BlurStyle.NONE)
+      .menuBackgroundColor(useEffects() ? Color.Transparent : getColor(meowThemeColorType.PRIMARY))
+      .selectedOptionFont({ weight: FontWeight.Bold })
+      .selectedOptionBgColor(useEffects() ? getColor(meowThemeColorType.PRIMARY) : getColor(meowThemeColorType.SECONDARY))
       .selectedOptionFontColor(getColor(meowThemeColorType.FONT))
       .selected(webPermissionOptionsList.indexOf(item.item[1][type] as WebPermissionOption))
       .value(webPermissionOptionsResourceStrList[webPermissionOptionsList.indexOf(item.item[1][type] as WebPermissionOption)])
