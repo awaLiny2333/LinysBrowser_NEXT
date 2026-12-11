@@ -220,11 +220,13 @@ export enum WebPermissionEntry {
   VIDEO = 1,
   AUDIO = 2,
   SENSOR = 3,
-  SSL_ERROR = 4
+  SSL_ERROR = 4,
+  GEOLOCATION = 5,
+  SCREEN_CAPTURE = 6,
 }
 export const webPermissionProtectedResources: Map<WebPermissionEntry, string> = new Map();
 webPermissionProtectedResources.set(WebPermissionEntry.MIDI, ProtectedResourceType.MidiSysex);
 webPermissionProtectedResources.set(WebPermissionEntry.VIDEO, ProtectedResourceType.VIDEO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.AUDIO, ProtectedResourceType.AUDIO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.SENSOR, ProtectedResourceType.SENSOR);
-export const webPermissionEntryTypeCount = 5; // Number of types of web permissions. EQUAL to the length of a valid latest string of settings (see defaultSettingsEntries).
+export const webPermissionEntryTypeCount = 7; // Number of types of web permissions. EQUAL to the length of a valid latest string of settings (see defaultSettingsEntries).

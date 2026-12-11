@@ -573,6 +573,14 @@
       "value": "SSL Errors"
     },
     {
+      "name": "Settings_category_security_permissions_entry_geolocation",
+      "value": "Geo Location"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_screenCapture",
+      "value": "Screen Capture"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "Cardboard Box"
     },
@@ -1162,7 +1170,7 @@
     },
     {
       "name": "Zones_deZone_failed_desc",
-      "value": "Is the current window saving something? Wait a while and try again!"
+      "value": "Is the current window saving something? Wait for a while and try again!"
     },
     {
       "name": "Permission_reason_INTERNET",

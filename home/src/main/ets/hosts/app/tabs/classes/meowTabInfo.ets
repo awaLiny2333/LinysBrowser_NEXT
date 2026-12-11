@@ -6,7 +6,7 @@ import lazy { certificateManager, certificateManagerDialog } from "@kit.DeviceCe
 import lazy { image } from "@kit.ImageKit";
 import lazy { scanBarcode } from "@kit.ScanKit";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
-import { requestUserPermissionFromProtectedResourceTypes } from "../../../../catstypicalframework/utils/permission";
+import { requestUserPermission, requestUserPermissionFromProtectedResourceTypes } from "../../../../catstypicalframework/utils/permission";
 import lazy { icoArrayBufferToPixelMap } from "../../../../catstypicalframework/utils/resource";
 import lazy { addUnitsToSize, downloadFileHttp, packToFileFromPixelMap, readArrayBuffer, saveHybridSafe, unlinkFile } from "../../../../catstypicalframework/utils/storage";
 import lazy { findAllIndices } from "../../../../catstypicalframework/utils/strings";
@@ -64,6 +64,8 @@ export class meowTabInfo {
   allowedWebPermissions: string[] = [];
   autoDenyWebPermissions: string[] = [];
   sslPolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
+  geolocationPolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
+  screenCapturePolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
   // History
   @Trace saveHistoryTimeoutId: number | undefined;
   lastSavedHistoryEntries: meowHistoryEntry[] = [];
@@ -660,6 +662,8 @@ export class meowTabInfo {
     this.allowedWebPermissions = [];
     this.autoDenyWebPermissions = [];
     this.sslPolicy = WebPermissionOption.ASK_EACH_TIME;
+    this.geolocationPolicy = WebPermissionOption.ASK_EACH_TIME;
+    this.screenCapturePolicy = WebPermissionOption.ASK_EACH_TIME;
 
     // Read site rules
     for (const sitePermissionOption of getMySettings().settingsData[89].value as [string, string][]) {
@@ -676,6 +680,10 @@ export class meowTabInfo {
             }
           } else if (entry == WebPermissionEntry.SSL_ERROR) {
             this.sslPolicy = WebPermissionOption.AUTO_PERMIT;
+          } else if (entry == WebPermissionEntry.GEOLOCATION) {
+            this.geolocationPolicy = WebPermissionOption.AUTO_PERMIT;
+          } else if (entry == WebPermissionEntry.SCREEN_CAPTURE) {
+            this.screenCapturePolicy = WebPermissionOption.AUTO_PERMIT;
           }
         }
         // Auto Denies
@@ -689,6 +697,10 @@ export class meowTabInfo {
             }
           } else if (entry == WebPermissionEntry.SSL_ERROR) {
             this.sslPolicy = WebPermissionOption.AUTO_DENY;
+          } else if (entry == WebPermissionEntry.GEOLOCATION) {
+            this.geolocationPolicy = WebPermissionOption.AUTO_DENY;
+          } else if (entry == WebPermissionEntry.SCREEN_CAPTURE) {
+            this.screenCapturePolicy = WebPermissionOption.AUTO_DENY;
           }
         }
       }
@@ -1153,11 +1165,26 @@ export class meowTabInfo {
   }
 
   requestScreenCapture(event: OnScreenCaptureRequestEvent) {
-    requestDialog(this.myUi.myDialog, openDialogRequestType.SCREEN_CAPTURE, event, true);
+    if (this.screenCapturePolicy == WebPermissionOption.AUTO_PERMIT) {
+      event.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
+    } else if (this.screenCapturePolicy == WebPermissionOption.AUTO_DENY) {
+      event.handler.deny();
+    } else {
+      // Ask each time
+      requestDialog(this.myUi.myDialog, openDialogRequestType.SCREEN_CAPTURE, event, true);
+    }
   }
 
-  requestGeolocation(event: OnGeolocationShowEvent) {
-    requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_GEOLOCATION, event, true);
+  async requestGeolocation(event: OnGeolocationShowEvent, context: common.UIAbilityContext) {
+    if (this.geolocationPolicy == WebPermissionOption.AUTO_PERMIT) {
+      await requestUserPermission(context, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
+      event.geolocation.invoke(event.origin, true, false);
+    } else if (this.geolocationPolicy == WebPermissionOption.AUTO_DENY) {
+      event.geolocation.invoke(event.origin, false, false);
+    } else {
+      // Ask each time
+      requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_GEOLOCATION, event, true);
+    }
   }
 
   /**

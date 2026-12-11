@@ -6,8 +6,8 @@ import { MooTextInputV2 } from "../../../components/common/MooTextInputV2";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
 import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
-import { standardComponentHeight, standardSpacing, WebPermissionOption, webPermissionOptionsList, webPermissionOptionsResourceStrList, WebPermissionEntry, meowThemeColorType, webPermissionEntryTypeCount } from "../../../components/constants";
-import { defaultAnimation, getColor, getMySettings } from "../../../components/settings";
+import { meowFlexOptions, meowThemeColorType, standardComponentHeight, standardSpacing, WebPermissionEntry, webPermissionEntryTypeCount, WebPermissionOption, webPermissionOptionsList, webPermissionOptionsResourceStrList } from "../../../components/constants";
+import { defaultAnimation, getColor, getMySettings, useEffects } from "../../../components/settings";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { getCreateMyApp } from "../../../hosts/system/windows/scripts/helpers";
 import { meowManagedSettings } from "../../../hosts/userdata/settings/classes/meowManagedSettings";
@@ -45,27 +45,38 @@ struct PermissionSettingsPanel {
             .each((item) => {
               ListItem() {
                 // Components in the list
-                UniContentCard({ title: item.item[0], icon: $r('sys.symbol.lock'), expanded: true }) {
-                  Row({ space: standardSpacing }) {
-                    Text($r('app.string.Settings_category_security_permissions_entry_midi')).attributeModifier(new MooTextModifier());
-                    this.permissionSelect(item, WebPermissionEntry.MIDI);
-                  };
-                  Row({ space: standardSpacing }) {
-                    Text($r('app.string.Settings_category_security_permissions_entry_video')).attributeModifier(new MooTextModifier());
-                    this.permissionSelect(item, WebPermissionEntry.VIDEO);
-                  };
-                  Row({ space: standardSpacing }) {
-                    Text($r('app.string.Settings_category_security_permissions_entry_audio')).attributeModifier(new MooTextModifier());
-                    this.permissionSelect(item, WebPermissionEntry.AUDIO);
-                  };
-                  Row({ space: standardSpacing }) {
-                    Text($r('app.string.Settings_category_security_permissions_entry_sensor')).attributeModifier(new MooTextModifier());
-                    this.permissionSelect(item, WebPermissionEntry.SENSOR);
-                  };
-                  Row({ space: standardSpacing }) {
-                    Text($r('app.string.Settings_category_security_permissions_entry_sslError')).attributeModifier(new MooTextModifier());
-                    this.permissionSelect(item, WebPermissionEntry.SSL_ERROR);
-                  };
+                UniContentCard({ title: item.item[0], icon: $r('sys.symbol.lock'), expanded: true, shiftBackgroundColor: !useEffects() }) {
+                  Flex(meowFlexOptions) {
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_midi')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.MIDI);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_video')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.VIDEO);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_audio')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.AUDIO);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_sensor')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.SENSOR);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_sslError')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.SSL_ERROR);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_geolocation')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.GEOLOCATION);
+                    };
+                    Row({ space: standardSpacing }) {
+                      Text($r('app.string.Settings_category_security_permissions_entry_screenCapture')).attributeModifier(new MooTextModifier());
+                      this.permissionSelect(item, WebPermissionEntry.SCREEN_CAPTURE);
+                    };
+                  }.direction(Direction.Rtl);
+
                   MooCapsuleButton({
                     text: $r('app.string.General_delete'),
                     needDoubleConfirm: true,

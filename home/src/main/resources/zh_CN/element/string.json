@@ -573,6 +573,14 @@
       "value": "SSL 错误"
     },
     {
+      "name": "Settings_category_security_permissions_entry_geolocation",
+      "value": "地理位置"
+    },
+    {
+      "name": "Settings_category_security_permissions_entry_screenCapture",
+      "value": "屏幕捕捉"
+    },
+    {
       "name": "Settings_category_cardboardBox",
       "value": "纸箱"
     },
@@ -1155,6 +1163,14 @@
     {
       "name": "Zones_enZone_failed_desc",
       "value": "检查是否已存在同名的工作区！\n或者，当前窗口正在保存某些内容？请稍等片刻再试！"
+    },
+    {
+      "name": "Zones_deZone_failed",
+      "value": "取消设为工作区失败"
+    },
+    {
+      "name": "Zones_deZone_failed_desc",
+      "value": "当前窗口是否正在保存什么？请稍候片刻再试！"
     },
     {
       "name": "Permission_reason_INTERNET",

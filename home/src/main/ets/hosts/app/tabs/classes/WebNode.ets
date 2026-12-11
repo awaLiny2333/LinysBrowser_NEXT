@@ -131,7 +131,7 @@ struct MeowWeb {
           this.pk.requestScreenCapture(event);
         })
         .onGeolocationShow((event) => {
-          this.pk.requestGeolocation(event);
+          this.pk.requestGeolocation(event, this.getUIContext().getHostContext() as common.UIAbilityContext);
         })
         .onHttpAuthRequest((event) => {
           this.pk.requestHttpAuth(event);

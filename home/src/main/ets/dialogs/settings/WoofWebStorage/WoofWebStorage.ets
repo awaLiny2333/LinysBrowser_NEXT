@@ -9,7 +9,7 @@ import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
 import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
 import { standardComponentHeight, standardSpacing } from "../../../components/constants";
-import { defaultAnimation } from "../../../components/settings";
+import { defaultAnimation, useEffects } from "../../../components/settings";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { getCreateMyApp } from "../../../hosts/system/windows/scripts/helpers";
 import { WoofUniFrame } from "../../WoofUniFrame";
@@ -44,7 +44,7 @@ struct WebStoragePanel {
           Repeat(this.webStorageList)
             .each((item) => {
               ListItem() {
-                UniContentCard({ title: item.item[0], icon: $r('sys.symbol.archivebox'), expanded: true }) {
+                UniContentCard({ title: item.item[0], icon: $r('sys.symbol.archivebox'), expanded: true, shiftBackgroundColor: !useEffects() }) {
                   Text(`${addUnitsToSize(item.item[1])} / ${addUnitsToSize(item.item[2])} (${(item.item[1] / item.item[2] * 100).toFixed(2)}%)`).attributeModifier(new MooTextModifier());
                   MooCapsuleButton({
                     text: $r('app.string.General_delete'),
