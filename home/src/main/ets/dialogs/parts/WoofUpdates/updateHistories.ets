@@ -20,6 +20,13 @@ enum updateTag {
  */
 export const updateHistories: updateHistory[] = [
   {
+    version: '2.2.0',
+    date: '2026 12',
+    tag: [updateTag.MEOW, updateTag.BETA],
+    description_zh: '推出了网页权限管理器！现在可以自动授予或拒绝特定域名网页申请的特定权限了！',
+    description_en: 'Introduces the web permission manager! Now permissions can be automatically grant / denied for specific requests from specific domains!',
+  },
+  {
     version: '2.1.1',
     date: '2026 10',
     tag: [updateTag.FIX, updateTag.BETA],
