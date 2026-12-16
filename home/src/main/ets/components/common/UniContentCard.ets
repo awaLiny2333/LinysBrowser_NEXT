@@ -15,6 +15,7 @@ struct UniContentCard {
   @Param icon: Resource = $r('sys.symbol.gearshape');
   @Param @Once roundedRadius: number = defaultRoundedRadius;
   @Param @Once space: number = standardSpacing;
+  @Param @Once clipContent: boolean = true;
   // UI
   @Param @Once expanded: boolean = this.title ? false : true;
   @Param shiftBackgroundColor: boolean = false;
@@ -41,6 +42,7 @@ struct UniContentCard {
         this.contentsBuilder();
       }
     }
+    .clip(this.clipContent)
     .brightness(this.isHover ? (this.expanded ? 1.02 : 1.05) : 1)
     .animation(defaultAnimation())
     .width('100%')
