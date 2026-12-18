@@ -37,6 +37,22 @@
       "value": "取消  󰁖"
     },
     {
+      "name": "General_allow",
+      "value": "允许  󰀓"
+    },
+    {
+      "name": "General_deny",
+      "value": "拒绝  󰁖"
+    },
+    {
+      "name": "General_allow_persisted",
+      "value": "始终允许  󰱴"
+    },
+    {
+      "name": "General_deny_persisted",
+      "value": "始终拒绝  󰒅"
+    },
+    {
       "name": "General_refresh",
       "value": "刷新  󰃈"
     },

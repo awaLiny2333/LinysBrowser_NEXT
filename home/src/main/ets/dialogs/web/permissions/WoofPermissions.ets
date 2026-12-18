@@ -5,13 +5,15 @@
 import { common } from "@kit.AbilityKit";
 import { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger";
 import { requestUserPermissionFromProtectedResourceTypes } from "../../../catstypicalframework/utils/permission";
+import { domainOf } from "../../../catstypicalframework/utils/url";
 import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
 import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
-import { standardSpacing } from "../../../components/constants";
+import { protectedResourcesWebPermission, standardSpacing, WebPermissionOption } from "../../../components/constants";
 import { defaultAnimation } from "../../../components/settings";
 import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
+import { ensureExistWebPermissions, modifyWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { WoofUniFrame } from "../../WoofUniFrame";
 
@@ -58,7 +60,7 @@ struct WoofPermissionsPanel {
               // Allow deny buttons
               UniRowOfCapsuleButtons() {
                 MooCapsuleButton({
-                  text: $r('app.string.General_confirm'),
+                  text: $r('app.string.General_allow'),
                   needDoubleConfirm: true,
                   clickAction: () => {
                     this.allowed.push(item.item);
@@ -69,13 +71,81 @@ struct WoofPermissionsPanel {
                   }
                 });
                 MooCapsuleButton({
-                  text: $r('app.string.General_cancel'),
+                  text: $r('app.string.General_deny'),
                   needDoubleConfirm: true,
                   clickAction: () => {
                     this.denied.push(item.item);
                     animateToImmediately(defaultAnimation(), () => {
                       this.desc.splice(item.index, 1);
                     });
+                    this.checkSubmit();
+                  }
+                });
+              };
+              // Persisted allow / deny
+              UniRowOfCapsuleButtons() {
+                MooCapsuleButton({
+                  text: $r('app.string.General_allow_persisted'),
+                  needDoubleConfirm: true,
+                  clickAction: () => {
+                    this.allowed.push(item.item);
+                    animateToImmediately(defaultAnimation(), () => {
+                      this.desc.splice(item.index, 1);
+                    });
+
+                    // Persistence
+                    const origin = this.data?.request.getOrigin();
+                    if (origin) {
+                      const domain = domainOf(origin);
+                      const permissionType = protectedResourcesWebPermission.get(item.item);
+                      if (permissionType !== undefined) {
+                        ensureExistWebPermissions(domain);
+                        modifyWebPermission(domain, permissionType, WebPermissionOption.AUTO_PERMIT);
+                      } else {
+                        meow(`permissionType is undefined!`, 'WoofPermissions][allowPersisted', meowLevel.WARN);
+                      }
+                    } else {
+                      meow(`this.data?.request.getOrigin() if failed! What happened?`, 'WoofPermissions][allowPersisted', meowLevel.WARN);
+                    }
+
+                    this.checkSubmit();
+                  }
+                });
+                MooCapsuleButton({
+                  text: $r('app.string.General_deny_persisted'),
+                  needDoubleConfirm: true,
+                  clickAction: () => {
+                    this.denied.push(item.item);
+                    animateToImmediately(defaultAnimation(), () => {
+                      this.desc.splice(item.index, 1);
+                    });
+
+                    // Persistence
+                    const origin = this.data?.request.getOrigin();
+                    if (origin) {
+                      const domain = domainOf(origin);
+                      const permissionType = protectedResourcesWebPermission.get(item.item);
+                      if (permissionType !== undefined) {
+                        ensureExistWebPermissions(domain);
+                        modifyWebPermission(domain, permissionType, WebPermissionOption.AUTO_DENY);
+
+                        // Sync tabInfo list
+                        if (this.tabInfo) {
+                          if (!this.tabInfo.autoDenyWebPermissions.includes(item.item)) {
+                            this.tabInfo.autoDenyWebPermissions.push(item.item);
+                          }
+                          while (this.tabInfo.allowedWebPermissions.includes(item.item)) {
+                            this.tabInfo.allowedWebPermissions.splice(this.tabInfo.allowedWebPermissions.indexOf(item.item), 1);
+                          }
+                        }
+
+                      } else {
+                        meow(`permissionType is undefined!`, 'WoofPermissions][denyPersisted', meowLevel.WARN);
+                      }
+                    } else {
+                      meow(`this.data?.request.getOrigin() if failed! What happened?`, 'WoofPermissions][denyPersisted', meowLevel.WARN);
+                    }
+
                     this.checkSubmit();
                   }
                 });

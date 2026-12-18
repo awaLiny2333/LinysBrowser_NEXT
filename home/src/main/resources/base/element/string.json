@@ -37,6 +37,22 @@
       "value": "Cancel  󰁖"
     },
     {
+      "name": "General_allow",
+      "value": "Allow  󰀓"
+    },
+    {
+      "name": "General_deny",
+      "value": "Deny  󰁖"
+    },
+    {
+      "name": "General_allow_persisted",
+      "value": "Always Allow  󰱴"
+    },
+    {
+      "name": "General_deny_persisted",
+      "value": "Always Deny  󰒅"
+    },
+    {
       "name": "General_refresh",
       "value": "Refresh  󰃈"
     },

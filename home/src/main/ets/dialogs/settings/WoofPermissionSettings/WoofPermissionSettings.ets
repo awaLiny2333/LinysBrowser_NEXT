@@ -6,8 +6,9 @@ import { MooTextInputV2 } from "../../../components/common/MooTextInputV2";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
 import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
-import { meowFlexOptions, meowThemeColorType, standardComponentHeight, standardSpacing, WebPermissionEntry, webPermissionEntryTypeCount, WebPermissionOption, webPermissionOptionsList, webPermissionOptionsResourceStrList } from "../../../components/constants";
+import { meowFlexOptions, meowThemeColorType, standardComponentHeight, standardSpacing, WebPermissionEntry, WebPermissionOption, webPermissionOptionsList, webPermissionOptionsResourceStrList } from "../../../components/constants";
 import { defaultAnimation, getColor, getMySettings, useEffects } from "../../../components/settings";
+import { ensureExistWebPermissions } from "../../../hosts/app/tabs/scripts/permissions";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { getCreateMyApp } from "../../../hosts/system/windows/scripts/helpers";
 import { meowManagedSettings } from "../../../hosts/userdata/settings/classes/meowManagedSettings";
@@ -229,14 +230,9 @@ struct PermissionSettingsPanel {
    * Submit this new domain.
    */
   submitDomain() {
-    const domain = this.addDomainText.trim();
-    if (!domain) {
-      return;
-    }
     animateToImmediately(defaultAnimation(), () => {
-      this.list.push([domain, WebPermissionOption.ASK_EACH_TIME.repeat(webPermissionEntryTypeCount)]);
+      ensureExistWebPermissions(this.addDomainText);
     });
-    this.mySettings.requestSaveToDisk();
   }
 
   /**

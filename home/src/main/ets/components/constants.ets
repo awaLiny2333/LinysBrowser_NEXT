@@ -229,4 +229,9 @@ webPermissionProtectedResources.set(WebPermissionEntry.MIDI, ProtectedResourceTy
 webPermissionProtectedResources.set(WebPermissionEntry.VIDEO, ProtectedResourceType.VIDEO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.AUDIO, ProtectedResourceType.AUDIO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.SENSOR, ProtectedResourceType.SENSOR);
+export const protectedResourcesWebPermission: Map<string, WebPermissionEntry> = new Map();
+protectedResourcesWebPermission.set(ProtectedResourceType.MidiSysex, WebPermissionEntry.MIDI);
+protectedResourcesWebPermission.set(ProtectedResourceType.VIDEO_CAPTURE, WebPermissionEntry.VIDEO);
+protectedResourcesWebPermission.set(ProtectedResourceType.AUDIO_CAPTURE, WebPermissionEntry.AUDIO);
+protectedResourcesWebPermission.set(ProtectedResourceType.SENSOR, WebPermissionEntry.SENSOR);
 export const webPermissionEntryTypeCount = 7; // Number of types of web permissions. EQUAL to the length of a valid latest string of settings (see defaultSettingsEntries).

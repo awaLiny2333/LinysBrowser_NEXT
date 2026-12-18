@@ -1,8 +1,10 @@
 import { common } from "@kit.AbilityKit";
 import { requestUserPermission } from "../../../catstypicalframework/utils/permission";
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
+import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
+import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
 import { standardSpacing } from "../../../components/constants";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { WoofUniFrame } from "../../WoofUniFrame";
@@ -25,26 +27,36 @@ struct WoofLocationPanel {
   build() {
     WoofUniFrame({
       controller: this.controller, title: $r('app.string.Geolocation_title'), myUi: this.myUi,
-      showConfirmButton: true, showCancelButton: true, doubleConfirm: true,
-      onConfirm: async () => {
-        await this.requestPermissionFromSystem();
-        this.data?.geolocation.invoke(this.data.origin, true, false);
-        this.alreadyResolved = true;
-        this.controller.close();
-      },
-      onCancel: () => {
-        this.data?.geolocation.invoke(this.data.origin, false, false);
-        this.alreadyResolved = true;
-        this.controller.close();
-      },
       aboutToClose: () => {
         if (this.alreadyResolved) return;
         this.data?.geolocation.invoke(this.data.origin, false, false);
       }
     }) {
       Column() {
-        UniContentCard({ roundedRadius: defaultInnerRadius }) {
+        UniContentCard({ roundedRadius: defaultInnerRadius, space: standardSpacing }) {
           Text(`󰆳  ${this.data?.origin}`).attributeModifier(new MooTextModifier()).width('100%');
+          // Allow deny buttons
+          UniRowOfCapsuleButtons() {
+            MooCapsuleButton({
+              text: $r('app.string.General_allow'),
+              needDoubleConfirm: true,
+              clickAction: async () => {
+                await this.requestPermissionFromSystem();
+                this.data?.geolocation.invoke(this.data.origin, true, false);
+                this.alreadyResolved = true;
+                this.controller.close();
+              }
+            });
+            MooCapsuleButton({
+              text: $r('app.string.General_deny'),
+              needDoubleConfirm: true,
+              clickAction: () => {
+                this.data?.geolocation.invoke(this.data.origin, false, false);
+                this.alreadyResolved = true;
+                this.controller.close();
+              }
+            });
+          };
         };
       }.padding(standardSpacing);
     };
