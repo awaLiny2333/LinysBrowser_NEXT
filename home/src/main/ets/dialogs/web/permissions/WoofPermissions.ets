@@ -5,7 +5,6 @@
 import { common } from "@kit.AbilityKit";
 import { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger";
 import { requestUserPermissionFromProtectedResourceTypes } from "../../../catstypicalframework/utils/permission";
-import { domainOf } from "../../../catstypicalframework/utils/url";
 import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
@@ -13,7 +12,7 @@ import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsu
 import { protectedResourcesWebPermission, standardSpacing, WebPermissionOption } from "../../../components/constants";
 import { defaultAnimation } from "../../../components/settings";
 import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
-import { ensureExistWebPermissions, modifyWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
+import { persistDomainWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { WoofUniFrame } from "../../WoofUniFrame";
 
@@ -94,19 +93,8 @@ struct WoofPermissionsPanel {
                     });
 
                     // Persistence
-                    const origin = this.data?.request.getOrigin();
-                    if (origin) {
-                      const domain = domainOf(origin);
-                      const permissionType = protectedResourcesWebPermission.get(item.item);
-                      if (permissionType !== undefined) {
-                        ensureExistWebPermissions(domain);
-                        modifyWebPermission(domain, permissionType, WebPermissionOption.AUTO_PERMIT);
-                      } else {
-                        meow(`permissionType is undefined!`, 'WoofPermissions][allowPersisted', meowLevel.WARN);
-                      }
-                    } else {
-                      meow(`this.data?.request.getOrigin() if failed! What happened?`, 'WoofPermissions][allowPersisted', meowLevel.WARN);
-                    }
+                    this.rememberSessionPermission(item.item, true);
+                    this.persistWebPermission(item.item, WebPermissionOption.AUTO_PERMIT);
 
                     this.checkSubmit();
                   }
@@ -121,30 +109,8 @@ struct WoofPermissionsPanel {
                     });
 
                     // Persistence
-                    const origin = this.data?.request.getOrigin();
-                    if (origin) {
-                      const domain = domainOf(origin);
-                      const permissionType = protectedResourcesWebPermission.get(item.item);
-                      if (permissionType !== undefined) {
-                        ensureExistWebPermissions(domain);
-                        modifyWebPermission(domain, permissionType, WebPermissionOption.AUTO_DENY);
-
-                        // Sync tabInfo list
-                        if (this.tabInfo) {
-                          if (!this.tabInfo.autoDenyWebPermissions.includes(item.item)) {
-                            this.tabInfo.autoDenyWebPermissions.push(item.item);
-                          }
-                          while (this.tabInfo.allowedWebPermissions.includes(item.item)) {
-                            this.tabInfo.allowedWebPermissions.splice(this.tabInfo.allowedWebPermissions.indexOf(item.item), 1);
-                          }
-                        }
-
-                      } else {
-                        meow(`permissionType is undefined!`, 'WoofPermissions][denyPersisted', meowLevel.WARN);
-                      }
-                    } else {
-                      meow(`this.data?.request.getOrigin() if failed! What happened?`, 'WoofPermissions][denyPersisted', meowLevel.WARN);
-                    }
+                    this.rememberSessionPermission(item.item, false);
+                    this.persistWebPermission(item.item, WebPermissionOption.AUTO_DENY);
 
                     this.checkSubmit();
                   }
@@ -154,6 +120,38 @@ struct WoofPermissionsPanel {
           });
       }.padding(standardSpacing);
     };
+  }
+
+  /**
+   * Syncs a permission into the current tab's in-memory allowed / auto-deny lists.
+   */
+  rememberSessionPermission(permission: string, allowed: boolean) {
+    const tab = this.tabInfo;
+    if (!tab) {
+      return;
+    }
+    const targetList = allowed ? tab.allowedWebPermissions : tab.autoDenyWebPermissions;
+    const oppositeList = allowed ? tab.autoDenyWebPermissions : tab.allowedWebPermissions;
+    if (!targetList.includes(permission)) {
+      targetList.push(permission);
+    }
+    let oppositeIndex = oppositeList.indexOf(permission);
+    while (oppositeIndex >= 0) {
+      oppositeList.splice(oppositeIndex, 1);
+      oppositeIndex = oppositeList.indexOf(permission);
+    }
+  }
+
+  /**
+   * Persists the given permission option of the current origin into settings.
+   */
+  persistWebPermission(permission: string, option: WebPermissionOption) {
+    const permissionType = protectedResourcesWebPermission.get(permission);
+    if (permissionType === undefined) {
+      meow(`Cannot persist permission: unmapped protected resource [${permission}].`, 'WoofPermissions][persistWebPermission', meowLevel.WARN);
+      return;
+    }
+    persistDomainWebPermission(this.data?.request.getOrigin(), permissionType, option);
   }
 
   async checkSubmit() {

@@ -3,7 +3,9 @@ import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { UniContentCard } from "../../../components/common/UniContentCard";
 import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsuleButtons";
-import { standardSpacing } from "../../../components/constants";
+import { standardSpacing, WebPermissionEntry, WebPermissionOption } from "../../../components/constants";
+import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
+import { persistDomainWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { WoofUniFrame } from "../../WoofUniFrame";
 
@@ -13,12 +15,14 @@ struct WoofRequestScreenCapturePanel {
   @Param @Require myUi: meowUiHost;
   // Info
   @Local data: OnScreenCaptureRequestEvent | undefined;
+  tabInfo: meowTabInfo | undefined;
   @Local alreadyResolved: boolean = false;
 
   aboutToAppear(): void {
     const req = this.myUi.myDialog.lastRequest;
     if (req) {
-      this.data = req.param as OnScreenCaptureRequestEvent;
+      this.data = (req.param as [OnScreenCaptureRequestEvent, meowTabInfo])[0];
+      this.tabInfo = (req.param as [OnScreenCaptureRequestEvent, meowTabInfo])[1];
     }
   }
 
@@ -56,9 +60,40 @@ struct WoofRequestScreenCapturePanel {
               }
             });
           };
+          // Persisted allow / deny
+          UniRowOfCapsuleButtons() {
+            MooCapsuleButton({
+              text: $r('app.string.General_allow_persisted'),
+              needDoubleConfirm: true,
+              clickAction: () => {
+                this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
+                persistDomainWebPermission(this.data?.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_PERMIT);
+                this.data?.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
+                this.alreadyResolved = true;
+                this.controller.close();
+              }
+            });
+            MooCapsuleButton({
+              text: $r('app.string.General_deny_persisted'),
+              needDoubleConfirm: true,
+              clickAction: () => {
+                this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
+                persistDomainWebPermission(this.data?.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_DENY);
+                this.data?.handler.deny();
+                this.alreadyResolved = true;
+                this.controller.close();
+              }
+            });
+          };
         };
       }.padding(standardSpacing);
     };
+  }
+
+  rememberSessionPolicy(policy: WebPermissionOption) {
+    if (this.tabInfo) {
+      this.tabInfo.screenCapturePolicy = policy;
+    }
   }
 }
 

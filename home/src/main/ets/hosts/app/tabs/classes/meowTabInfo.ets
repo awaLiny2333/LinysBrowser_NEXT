@@ -1171,7 +1171,7 @@ export class meowTabInfo {
       event.handler.deny();
     } else {
       // Ask each time
-      requestDialog(this.myUi.myDialog, openDialogRequestType.SCREEN_CAPTURE, event, true);
+      requestDialog(this.myUi.myDialog, openDialogRequestType.SCREEN_CAPTURE, [event, this], true);
     }
   }
 
@@ -1183,7 +1183,7 @@ export class meowTabInfo {
       event.geolocation.invoke(event.origin, false, false);
     } else {
       // Ask each time
-      requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_GEOLOCATION, event, true);
+      requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_GEOLOCATION, [event, this], true);
     }
   }
 
