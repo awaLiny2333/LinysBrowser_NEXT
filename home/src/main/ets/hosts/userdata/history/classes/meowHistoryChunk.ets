@@ -24,6 +24,7 @@ import { collections, fastbuffer } from "@kit.ArkTS";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 import lazy { readArrayBufferConcurrent, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import { isMatchFast, tokenize } from "../../../../catstypicalframework/utils/strings";
+import { parseHistoryChunkName } from "../scripts/chunkNames";
 import lazy { binarySearch, loadChunkFromDisk } from "../scripts/helpers";
 import lazy { buildIndexToDisk, loadIndexFromDisk } from "../scripts/indexing";
 import { meowHistoryEntry } from "./meowHistoryEntry";
@@ -50,6 +51,7 @@ export class meowHistoryChunk {
    * @param indexBasePath The base path of the indices. E.g. ".../history-index".
    * @param chunkName The name of the chunk. Expected "history_YYYY_MM.txt".
    * @author Assisted by DeepSeek @ 2026 Mar 31
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (shared chunk-name parser)
    */
   constructor(chunkBasePath: string, indexBasePath: string, chunkName: string) {
     this.indexBasePath = indexBasePath;
@@ -61,13 +63,13 @@ export class meowHistoryChunk {
     this.dataPath = `${indexBasePath}/${chunkName}.v2.data`;
 
     // Match against the expected pattern: history_YYYY_MM.txt
-    const match = chunkName.match(/^history_(\d{4})_(\d{2})\.txt$/);
-    if (!match) {
+    const parsedName = parseHistoryChunkName(chunkName);
+    if (!parsedName) {
       throw new Error(`Invalid filename format: ${chunkName}. Expected "history_YYYY_MM.txt".`);
     }
 
-    this.year = parseInt(match[1], 10);
-    this.month = parseInt(match[2], 10);
+    this.year = parsedName.year;
+    this.month = parsedName.month;
   }
 
   /**

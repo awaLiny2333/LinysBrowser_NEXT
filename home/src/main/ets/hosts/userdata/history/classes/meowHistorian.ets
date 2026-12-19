@@ -15,6 +15,7 @@ import lazy { fileIo } from "@kit.CoreFileKit";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 import lazy { appendTextToEndOfFile, clearDirectory, listFilesUnderDir, readArrayBufferConcurrent, saveHybrid } from "../../../../catstypicalframework/utils/storage";
 import lazy { buildAllIndexToDisk, buildIndexToDisk } from "../scripts/indexing";
+import { buildHistoryChunkName, isHistoryChunkName } from "../scripts/chunkNames";
 import { meowHistoryChunk } from "./meowHistoryChunk";
 import lazy { meowHistoryEntry } from "./meowHistoryEntry";
 import collections from "@arkts.collections";
@@ -43,50 +44,82 @@ export class meowHistorian {
 
   /**
    * Initializes the Historian. Reads the lastUpdate time, the history chunks list and record them.
+   *
+   * Directory entries are treated as untrusted input: only standard history
+   * chunk names are loaded, and unknown/temporary files are ignored (not
+   * deleted). The busy lock and initialized flag are always released in
+   * finally, even if listing or reading fails.
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (invalid-file filtering and lock safety)
    */
   async init() {
-    // List all files
-    let chunkNames = await listFilesUnderDir(this.chunkBasePath);
-
-    // Jump out
-    if (!chunkNames || chunkNames.length == 0) {
-      meow(`No history files found in ${this.chunkBasePath}`, 'meowHistorian][init', meowLevel.WARN);
-      this.initialized = true;
-      this.busy = false;
+    if (this.initialized) {
       return;
     }
 
-    // Load chunks. Sort it to be in reversed order:
-    chunkNames.sort((a, b) => b.localeCompare(a));
-    for (const chunkName of chunkNames) {
-      this.chunks.push(new meowHistoryChunk(this.chunkBasePath, this.indexBasePath, chunkName));
-    }
-    meow(`Found history chunks: ${chunkNames.join(', ')}`, 'meowHistorian][init', meowLevel.INFO);
-
-    // Load latest file to determine lastUpdate.
-    const latestChunkName = chunkNames[0]!;
-    const latestArrayBuffer = await readArrayBufferConcurrent(`${this.chunkBasePath}/${latestChunkName}`);
     try {
-      const latestContent = fastbuffer.from(latestArrayBuffer).toString();
+      // List all files. The directory may contain .tmp files or unrelated files.
+      const listedChunkNames = await listFilesUnderDir(this.chunkBasePath);
+      const chunkNames: string[] = listedChunkNames ?? [];
 
-      // Look for the last \n and pick the contents after. If there is no \n then we pick the entire file.
-      const lastNewline = latestContent.lastIndexOf('\n');
-      const rawTsString = lastNewline >= 0 ? latestContent.slice(lastNewline + 1).trim() : latestContent;
-      const timeStampNum = parseInt(rawTsString, 10);
-
-      // timeStampNum must > 1000000000000 (about 2001) to prevent NaN and values too small.
-      if (!Number.isNaN(timeStampNum) && timeStampNum > 1000000000000) {
-        this.lastUpdate = timeStampNum;
-        meow(`Last update: ${this.lastUpdate} in file ${latestChunkName}, and in human readable time, that is ${new Date(this.lastUpdate).toLocaleString()}`, 'meowHistorian][init', meowLevel.INFO);
-      } else {
-        meow(`No valid last update found in ${latestChunkName}. rawTs = [${rawTsString}], num = [${timeStampNum}]`, 'meowHistorian][init', meowLevel.WARN);
+      const invalidChunkNames: string[] = chunkNames.filter(name => !isHistoryChunkName(name));
+      if (invalidChunkNames.length > 0) {
+        meow(`Ignored ${invalidChunkNames.length} non-history file(s) in ${this.chunkBasePath}: ${invalidChunkNames.slice(0, 10).join(', ')}`, 'meowHistorian][init', meowLevel.WARN);
       }
 
+      const validChunkNames: string[] = chunkNames.filter(name => isHistoryChunkName(name));
+      if (validChunkNames.length === 0) {
+        meow(`No valid history files found in ${this.chunkBasePath}`, 'meowHistorian][init', meowLevel.WARN);
+        return;
+      }
+
+      // Load chunks. Sort it to be in reversed order:
+      validChunkNames.sort((a, b) => b.localeCompare(a));
+      for (const chunkName of validChunkNames) {
+        try {
+          this.chunks.push(new meowHistoryChunk(this.chunkBasePath, this.indexBasePath, chunkName));
+        } catch (e) {
+          meow(`Failed to create history chunk for ${chunkName}: ${e}`, 'meowHistorian][init', meowLevel.ERROR);
+        }
+      }
+      if (this.chunks.length === 0) {
+        meow(`No usable history chunks found in ${this.chunkBasePath}`, 'meowHistorian][init', meowLevel.WARN);
+        return;
+      }
+      meow(`Found history chunks: ${this.chunks.map(chunk => chunk.chunkName).join(', ')}`, 'meowHistorian][init', meowLevel.INFO);
+
+      // Load latest file to determine lastUpdate.
+      const latestChunkName = this.chunks[0].chunkName;
+      const latestArrayBuffer = await readArrayBufferConcurrent(`${this.chunkBasePath}/${latestChunkName}`);
+      if (!latestArrayBuffer) {
+        meow(`Failed to read latest history file ${latestChunkName}.`, 'meowHistorian][init', meowLevel.ERROR);
+        return;
+      }
+
+      try {
+        const latestContent = fastbuffer.from(latestArrayBuffer).toString();
+
+        // Look for the last \n and pick the contents after. If there is no \n then we pick the entire file.
+        const lastNewline = latestContent.lastIndexOf('\n');
+        const rawTsString = lastNewline >= 0 ? latestContent.slice(lastNewline + 1).trim() : latestContent;
+        const timeStampNum = parseInt(rawTsString, 10);
+
+        // timeStampNum must > 1000000000000 (about 2001) to prevent NaN and values too small.
+        if (!Number.isNaN(timeStampNum) && timeStampNum > 1000000000000) {
+          this.lastUpdate = timeStampNum;
+          meow(`Last update: ${this.lastUpdate} in file ${latestChunkName}, and in human readable time, that is ${new Date(this.lastUpdate).toLocaleString()}`, 'meowHistorian][init', meowLevel.INFO);
+        } else {
+          meow(`No valid last update found in ${latestChunkName}. rawTs = [${rawTsString}], num = [${timeStampNum}]`, 'meowHistorian][init', meowLevel.WARN);
+        }
+      } catch (e) {
+        meow(`Error loading latest history file ${latestChunkName}: ${e}`, 'meowHistorian][init', meowLevel.ERROR);
+      }
     } catch (e) {
-      meow(`Error loading latest file: ${e}`, 'meowHistorian][init', meowLevel.ERROR);
+      meow(`Error initializing historian: ${e}`, 'meowHistorian][init', meowLevel.ERROR);
+    } finally {
+      this.initialized = true;
+      this.busy = false;
     }
-    this.initialized = true;
-    this.busy = false;
   }
 
   // Operations
@@ -394,9 +427,9 @@ export class meowHistorian {
    * Gets the history chunk name of a given chunk.
    * @param timestamp The timestamp.
    * @returns The chunk name.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (delegates to the shared formatter)
    */
   private historyChunkName(timestamp: number) {
-    const date = new Date(timestamp);
-    return `history_${date.getUTCFullYear()}_${(date.getUTCMonth() + 1).toString().padStart(2, '0')}.txt`;
+    return buildHistoryChunkName(timestamp);
   }
 }
