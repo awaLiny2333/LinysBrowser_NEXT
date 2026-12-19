@@ -66,6 +66,13 @@ export function decodeHtmlString(str: string): string {
   return result;
 }
 
+/**
+ * Resolve one HTML character reference body to text.
+ * Out-of-range numeric references are replaced with U+FFFD.
+ * @param body The text between '&' and ';'.
+ * @returns The decoded character, U+FFFD for out-of-range numeric references, or null if unknown.
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (bound numeric character references)
+ */
 function resolveEntity(body: string): string | null {
   if (body.length === 0) {
     return null;
@@ -90,6 +97,10 @@ function resolveEntity(body: string): string | null {
 
     if (Number.isNaN(code) || code <= 0) {
       return null;
+    }
+    // U+10FFFF 是 Unicode 最大码点；越界的数字字符引用按 HTML 语义用替换字符 U+FFFD。
+    if (code > 0x10FFFF) {
+      return '\uFFFD';
     }
     // fromCodePoint 能正确处理 > 0xFFFF 的 Emoji 等补充平面字符
     return String.fromCodePoint(code);

@@ -140,6 +140,7 @@ export interface parseBookmarksResult {
  * Parse bookmarks concurrently and returns the collections.Array<meowBookmarkItem>.
  * If the HTML has only one folder, that folder will be used as the root.
  * @param path The path of the bookmarks HTML file.
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (only promote a sole folder child to root)
  */
 export async function parseBookmarksConcurrent(path: string) {
   try {
@@ -147,8 +148,8 @@ export async function parseBookmarksConcurrent(path: string) {
     let rootFolder = await taskpool.execute(new taskpool.Task(parseBookmarks, path)) as meowBookmarkItem;
     meow(`Parsed bookmarks. (${Date.now() - startTime} ms)`, 'bookmarks][parseBookmarksConcurrent', meowLevel.INFO);
 
-    // If the root has only one child, then use that child as root.
-    if (rootFolder.children.length == 1) {
+    // If the root has only one folder child, then use that folder as root.
+    if (rootFolder.children.length == 1 && rootFolder.children[0].isFolder) {
       rootFolder = rootFolder.children[0];
     }
 
