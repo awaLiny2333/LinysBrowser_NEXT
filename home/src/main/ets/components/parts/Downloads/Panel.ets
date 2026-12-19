@@ -169,6 +169,7 @@ export struct DownloadsPanel {
       }) {
         MooTextInputV2({
           placeholder: "󰊡  ...",
+          shiftBackgroundColor: true,
           onChange: (c) => {
             this.editingCustomDlUrl = c;
           },
