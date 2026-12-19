@@ -15,7 +15,7 @@ struct UniContentCard {
   @Param icon: Resource = $r('sys.symbol.gearshape');
   @Param @Once roundedRadius: number = defaultRoundedRadius;
   @Param @Once space: number = standardSpacing;
-  @Param @Once clipContent: boolean = true;
+  @Param @Once clipContent: boolean = false;
   // UI
   @Param @Once expanded: boolean = this.title ? false : true;
   @Param shiftBackgroundColor: boolean = false;

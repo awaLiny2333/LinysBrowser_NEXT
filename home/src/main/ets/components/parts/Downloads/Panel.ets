@@ -39,8 +39,11 @@ export struct DownloadsPanel {
             Repeat(this.myDawn.items)
               .each((item) => {
                 UniContentCard({
-                  title: `${item.item.fileName} (${item.item.progress}%)`, icon: symbolForFileType(item.item.mimeType),
-                  roundedRadius: defaultInnerRadius, shiftBackgroundColor: !useEffects(), expanded: true
+                  title: `${item.item.fileName} (${item.item.progress}%)`,
+                  icon: symbolForFileType(item.item.mimeType),
+                  roundedRadius: defaultInnerRadius,
+                  shiftBackgroundColor: !useEffects(),
+                  expanded: true
                 }) {
                   Text(resource2String(this.humanWordState(item.item.state), this.getUIContext().getHostContext()!)).width('100%').attributeModifier(new MooTextModifier());
                   Text(this.estTime(item.item.totalSize - item.item.currentSize, item.item.currentSpeed)).width('100%').attributeModifier(new MooTextModifier());
@@ -139,7 +142,10 @@ export struct DownloadsPanel {
       // Overview
       UniContentCard({
         title: `${this.myDawn.progress}%`,
-        icon: $r('sys.symbol.download'), roundedRadius: defaultInnerRadius, shiftBackgroundColor: !useEffects()
+        icon: $r('sys.symbol.download'),
+        roundedRadius: defaultInnerRadius,
+        shiftBackgroundColor: !useEffects(),
+        clipContent: true
       }) {
         Text(this.estTime(this.myDawn.totalSize - this.myDawn.currentSize, this.myDawn.currentSpeed)).width('100%').attributeModifier(new MooTextModifier());
         if (this.myDawn.totalSize > 0) {
@@ -156,7 +162,10 @@ export struct DownloadsPanel {
       // Custom Download
       UniContentCard({
         title: $r('app.string.Downloads_custom'),
-        icon: $r('sys.symbol.cube_and_arrow_down'), roundedRadius: defaultInnerRadius, shiftBackgroundColor: !useEffects()
+        icon: $r('sys.symbol.cube_and_arrow_down'),
+        roundedRadius: defaultInnerRadius,
+        shiftBackgroundColor: !useEffects(),
+        clipContent: true
       }) {
         MooTextInputV2({
           placeholder: "󰊡  ...",
