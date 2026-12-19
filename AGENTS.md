@@ -384,8 +384,6 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 | 9 | **设置生效不一致 + 死开关** | AdBlock/ITP 仅在 controller attach 设置，已有 Web 不随切换/导入更新；主标签页 JS/图片/强制深色依赖 `updateWebSettings()`，通常下次加载/刷新生效（`MooSoloWeb` 实时计算）；`web_context_menu_enabled` 无调用；`direct_download` 无调用/UI。静态可证。 |
 | 10 | **全量备份导入不闭环** | 只复制文件、不重载 host；UI 提示可能需重启，但重启前操作可能用旧内存覆盖导入；picker 的 `fileSuffixFilters` 无点，匹配性待真机验证。 |
 | 13 | **书签解析失败仍可保存覆盖** | 书签解析/导入路径对失败或异常 HTML 的判定不足，可能仍进入保存流程覆盖原文件。静态可证。 |
-| 14 | **书签拖拽错误删除** | `components/parts/Bookmarks/BookmarksColumn.ets`：`indexOf == -1` 时 `splice(-1,1)` 会误删最后一个子项。静态可证。 |
-| 16 | **deleteDownload 错误删除** | `meowDawnloada.deleteDownload`：`indexOf == -1` 时 `splice(-1,1)` 会误删下载列表末项。静态可证。 |
 | 17 | **历史旧标题清理未检查 deleteHistory 结果** | `meowTabInfo.tryPunchHistoryWebState`：新记录已保存成功，但 `deleteHistory()` 返回 false 时仍会修改内存中的旧标题并广播；仅影响旧重复标题清理（best-effort）。静态可证。 |
 
 **架构风险/待真机验证**：多窗口身份依赖 `lastCreatedInstanceKey`/`windowIds` 末项/`lastFocusedWindowId`/`Index.getLastWindowId()`，并发建窗或页面恢复可能串窗；`onWant` 固定投递 `lastFocusedWindowId`（显式 `instanceKey` 指向非焦点窗口时可能错）。关闭清理 async 未 await，早于 `onLoadContent` 关闭可能泄漏 key；140/300ms 定时器未随关闭取消。跨窗口拖标签复用原窗口 `BuilderNode`/`WebviewController`。对话框单槽、冷启动 `meowTarget` 竞态、`closeAll()` 同步 splice 风险。effects 与布局强耦合；`MooSoloWeb` 能力不完整；`listenPowerSave` 未调用（死代码）。

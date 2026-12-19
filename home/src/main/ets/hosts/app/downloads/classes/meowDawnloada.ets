@@ -137,6 +137,7 @@ export class meowDawnloada {
   /**
    * Delete the download of a meowDawnloadaItem, and delete the download from the list.
    * @param meowItem The meowDawnloadaItem.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (guard missing list index)
    */
   deleteDownload(meowItem: meowDawnloadaItem) {
     try {
@@ -145,7 +146,12 @@ export class meowDawnloada {
       meow(`deleteDownload cancel [${meowItem.item.getGuid()}][${meowItem.item.getUrl()}] failed: ${e}`, 'meowDawnloada][deleteDownload', meowLevel.ERROR);
     }
     animateToImmediately(defaultAnimation(), () => {
-      this.items.splice(this.items.indexOf(meowItem), 1);
+      const index = this.items.indexOf(meowItem);
+      if (index === -1) {
+        meow(`Rejected deleting a download that is not in the list: [${meowItem.item.getGuid()}]`, 'meowDawnloada][deleteDownload', meowLevel.WARN);
+        return;
+      }
+      this.items.splice(index, 1);
     });
   }
 

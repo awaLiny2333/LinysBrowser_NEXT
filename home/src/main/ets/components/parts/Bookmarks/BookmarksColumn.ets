@@ -407,6 +407,7 @@ struct BookmarksColumn {
    * Things to do after receiving a unified drop event on this column.
    * @param records The unifiedRecords.
    * @returns True if succeeded, false if failed.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (reject stale source index)
    */
   receiveDrop(records: unifiedDataChannel.UnifiedRecord[]) {
     console.log(' ');
@@ -460,8 +461,13 @@ struct BookmarksColumn {
 
     // Data operations.
     try {
+      const sourceIndex = pack.parent.children.indexOf(pack.item);
+      if (sourceIndex === -1) {
+        meow(`Dragged item [${pack.item.title}] is no longer in its source folder. Rejected.`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.WARN);
+        return false;
+      }
       this.folder.children.push(pack.item); // Push into new folder.
-      pack.parent.children.splice(pack.parent.children.indexOf(pack.item), 1); // Remove original! — Delete the item.
+      pack.parent.children.splice(sourceIndex, 1); // Remove original! — Delete the item.
     } catch (e) {
       meow(`Error adding item: ${e}`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
       return false;
