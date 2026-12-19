@@ -196,19 +196,50 @@ function buildHarmonyMetadata(controller: webview.WebviewController, ua: string)
 }
 
 /**
- * Register UA-CH metadata for a User-Agent on a specific WebviewController.
+ * Resolve the UA this controller actually uses.
  *
- * ArkWeb stores metadata per controller and looks it up by the UA string. Call this right after
- * setCustomUserAgent(), or at onControllerAttached() for controllers that rely on the app-level UA.
+ * A controller's custom UA takes priority. Setting the custom UA to an empty string means
+ * "use the app-level UA", not "use the system default UA"; if the app-level UA is also empty,
+ * ArkWeb falls back to its system default.
  */
-export function applyUserAgentClientHints(controller: webview.WebviewController | undefined, ua: string): void {
+function effectiveUserAgent(controller: webview.WebviewController): string {
+  try {
+    const customUA = controller.getCustomUserAgent();
+    if (customUA) {
+      return customUA;
+    }
+  } catch (e) {
+    // The controller may not be attached yet; fall through to the app-level/default UA.
+  }
+
+  const appUA = getCurrentAppUserAgent();
+  if (appUA) {
+    return appUA;
+  }
+
+  try {
+    return webview.WebviewController.getDefaultUserAgent();
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * Register UA-CH metadata for the UA this controller actually uses.
+ *
+ * ArkWeb stores metadata per controller and looks it up by the UA string. Reading the effective UA
+ * here (instead of trusting a value passed by the caller) keeps metadata correct when a custom UA
+ * is empty, when setCustomUserAgent() failed, or when the controller relies on the app-level UA.
+ */
+export function applyUserAgentClientHints(controller: webview.WebviewController | undefined): void {
   if (!controller) {
     return;
   }
+  let ua = '';
   try {
     ensureUserAgentClientHintsEnabled();
+    ua = effectiveUserAgent(controller);
     if (!ua) {
-      // The controller will use the system default UA and its system default metadata.
       return;
     }
     const metadata = buildHarmonyMetadata(controller, ua);
@@ -216,7 +247,7 @@ export function applyUserAgentClientHints(controller: webview.WebviewController 
 
     if (!metadataLogged) {
       metadataLogged = true;
-      meow(`UA-CH metadata: platform=[${metadata.getPlatform()}], platformVersion=[${metadata.getPlatformVersion()}], arch=[${metadata.getArchitecture()}], bitness=[${metadata.getBitness()}], mobile=[${metadata.getMobile()}], formFactors=[${metadata.getFormFactors().join(',')}], model=[${metadata.getModel()}], fullVersion=[${metadata.getFullVersion()}], brands=[${brandsToString(metadata.getBrandVersionList())}]`, 'applyUserAgentClientHints', meowLevel.INFO);
+      meow(`UA-CH metadata for [${ua}]: platform=[${metadata.getPlatform()}], platformVersion=[${metadata.getPlatformVersion()}], arch=[${metadata.getArchitecture()}], bitness=[${metadata.getBitness()}], mobile=[${metadata.getMobile()}], formFactors=[${metadata.getFormFactors().join(',')}], model=[${metadata.getModel()}], fullVersion=[${metadata.getFullVersion()}], brands=[${brandsToString(metadata.getBrandVersionList())}]`, 'applyUserAgentClientHints', meowLevel.INFO);
     }
   } catch (e) {
     meow(`Failed to set User-Agent metadata for [${ua}]: ${e}`, 'applyUserAgentClientHints', meowLevel.ERROR);

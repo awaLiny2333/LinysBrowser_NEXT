@@ -250,7 +250,7 @@ Index（唯一页面）
 **Web 能力概览**
 
 - UA：全局 app UA + 每 tab `lockedOverrideUA` > 域名规则 > Slim UA > 全局；`_ua` 持久化；QuickUA 可 `runJavaScript('navigator.userAgent')`。
-- UA-CH：ArkWeb 默认关闭；`ensureUserAgentClientHintsEnabled()` 在首个 controller attach 后启用（必须在 ArkWeb 引擎初始化后；放到 `applyUserAgentFromSettings()` 里太早，且会被缓存误判）；每个 controller 设置 UA 时调用 `applyUserAgentClientHints(controller, ua)` 写入真实 HarmonyOS `UserAgentMetadata`（OpenHarmony、Chromium+ArkWeb、ARM/64/Desktop、platformVersion 7.0.0、fullVersion/uaFullVersion=ArkWeb 7.0.0.117；`model` 所有形态都取 `deviceInfo.productModel`，ArkWeb 默认只在手机填）。覆盖主 tab、`MooSoloWeb`、锁定 override；`navigator.platform`/`vendor` 不在 UA-CH API 内（当前引擎报 Linux x86_64 / Google Inc.）。
+- UA-CH：ArkWeb 默认关闭；`ensureUserAgentClientHintsEnabled()` 在首个 controller attach 后启用（必须在 ArkWeb 引擎初始化后；放到 `applyUserAgentFromSettings()` 里太早，且会被缓存误判）；`applyUserAgentClientHints(controller)` 读取 controller 实际生效 UA（per-controller custom → app-level → system default；空 custom 表示继承 app-level）并写入真实 HarmonyOS `UserAgentMetadata`（OpenHarmony、Chromium+ArkWeb、ARM/64/Desktop、platformVersion 7.0.0、fullVersion/uaFullVersion=ArkWeb 7.0.0.117；`model` 所有形态都取 `deviceInfo.productModel`，ArkWeb 默认只在手机填）。覆盖主 tab、`MooSoloWeb`、锁定 override；`setCustomUserAgent` 失败后仍按实际 UA 注册；`SETTINGS_UA_REFRESH` 时主 tab 与 `MooSoloWeb` 立即重算/重注册，UA 列表的编辑/增删也会重新应用 app-level UA。`navigator.platform`/`vendor` 不在 UA-CH API 内（当前引擎报 Linux x86_64 / Google Inc.）。
 - Cookie/隐私：第三方 Cookie、ITP、Cookie 查看/清空、WebStorage 管理、缓存统计/清理。
 - 内容控制：按站点/全站 JS、图片、强制深色；AdBlock + 例外站 + EasyList。
 - **设置分层**：`AdsBlockManager.setAdsBlockRules()` 解析后的规则持久化（正常冷启动无需重设），域名例外列表不持久化；`enableAdsBlock`/ITP/下载委托是每个 Web 实例的运行时状态；`enableAdsBlock` 仅 release 包生效；自定义规则以 `replace=true` 应用（有意不使用内置规则）。

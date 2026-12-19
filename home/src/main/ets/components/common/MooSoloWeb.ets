@@ -2,10 +2,13 @@ import lazy { webview } from '@kit.ArkWeb';
 import lazy { meow, meowLevel } from '../../catstypicalframework/utils/catsLogger';
 import lazy { getMyDawn } from '../../hosts/app/downloads/scripts/helper';
 import lazy { disableImages, disableJS, forceDark, viewableSchemes } from '../../hosts/app/tabs/scripts/helpers';
-import lazy { getCurrentAppUserAgent, intelligentTrackingPrevention, useAdBlock } from '../../hosts/app/tabs/settings';
+import lazy { intelligentTrackingPrevention, useAdBlock } from '../../hosts/app/tabs/settings';
 import lazy { applyUserAgentClientHints } from '../../hosts/app/tabs/scripts/userAgents';
 import lazy { openDialogRequestType } from '../../hosts/system/dialogs/classes/meowDialogManager';
 import lazy { requestDialog } from '../../hosts/system/dialogs/scripts/dialog';
+import lazy { getCreateMyApp } from '../../hosts/system/windows/scripts/helpers';
+import { meowAppHost } from '../../hosts/system/windows/classes/meowAppHost';
+import { meowAppMessageType } from '../../hosts/system/windows/scripts/messaging';
 import { meowUiHost } from '../../hosts/system/windows/classes/meowUiHost';
 import { getMySettings } from '../settings';
 
@@ -21,6 +24,7 @@ export struct MooSoloWeb {
   @Param autoLoadUrlOnControllerAttached: boolean = false;
   @Param userAgent: string = '';
   @Local realUrl: string = this.url;
+  @Local myApp: meowAppHost = getCreateMyApp();
   // UI
   @Param @Require myUi: meowUiHost;
   @Param radius: number = 0;
@@ -130,10 +134,22 @@ export struct MooSoloWeb {
 
   /**
    * Register UA-CH metadata for the UA this controller is actually using.
-   * Called on attach and on every page begin so that an app-level UA change is picked up.
+   * Called on attach, on every page begin, and on SETTINGS_UA_REFRESH so that an app-level UA change is picked up.
    */
   applyClientHints() {
-    applyUserAgentClientHints(this.controllerMeow, this.userAgent || getCurrentAppUserAgent());
+    applyUserAgentClientHints(this.controllerMeow);
+  }
+
+  /**
+   * An app-level UA change affects controllers without a per-controller UA. Register metadata
+   * immediately instead of waiting for onPageBegin, which can be too late for the navigation
+   * that uses the new UA.
+   */
+  @Monitor('myApp.crossAppMessageTunnel')
+  receiveMessage() {
+    if (this.myApp.crossAppMessageTunnel?.type == meowAppMessageType.SETTINGS_UA_REFRESH) {
+      this.applyClientHints();
+    }
   }
 
   /**

@@ -49,16 +49,19 @@ struct SettingsGeneral {
           onEdited: (index, newVal) => {
             userAgentList()[index] = newVal;
             this.mySettings.requestSaveToDisk();
+            applyUserAgentFromSettings();
             globalMessage(meowAppMessageType.SETTINGS_UA_REFRESH, this.selectedIndexUA);
           },
           onNew: () => {
             userAgentList().push(['HarmonyOS', '']);
             this.mySettings.requestSaveToDisk();
+            applyUserAgentFromSettings();
             globalMessage(meowAppMessageType.SETTINGS_UA_REFRESH, this.selectedIndexUA);
           },
           onDelete: (n) => {
             userAgentList().splice(n, 1);
             this.mySettings.requestSaveToDisk();
+            applyUserAgentFromSettings();
             globalMessage(meowAppMessageType.SETTINGS_UA_REFRESH, this.selectedIndexUA);
           },
           onSelect: (n) => {

@@ -15,6 +15,8 @@ import lazy { oopsPreviewImage } from '../../../../components/parts/WebContextMe
 import lazy { oopsPreviewQrResults } from '../../../../components/parts/WebContextMenu/oopsPreviewQrResults';
 import lazy { defaultAnimation, getColor, getMySettings, isPreferRightHand, useEffects } from '../../../../components/settings';
 import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
+import { meowAppHost } from '../../../system/windows/classes/meowAppHost';
+import { meowAppMessageType } from '../../../system/windows/scripts/messaging';
 import lazy { contextMenuEnabled, contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
 import { meowTabInfo } from './meowTabInfo';
 import { KeyCode } from '@kit.InputKit';
@@ -25,9 +27,21 @@ struct MeowWeb {
   @Param @Require pk: meowTabInfo;
   // Local
   @Local areaChangeTimeout: number | undefined = undefined;
+  @Local myApp: meowAppHost = getCreateMyApp();
 
   aboutToDisappear(): void {
     clearTimeout(this.areaChangeTimeout); // Clear the area change timeout on disappear.
+  }
+
+  /**
+   * Recompute the tab UA immediately when the global UA or a host rule changes, instead of
+   * waiting for the next onPageBegin (which can be too late for that navigation).
+   */
+  @Monitor('myApp.crossAppMessageTunnel')
+  receiveMessage() {
+    if (this.myApp.crossAppMessageTunnel?.type == meowAppMessageType.SETTINGS_UA_REFRESH) {
+      this.pk.updateSlimOrHostUA();
+    }
   }
 
   build() {
