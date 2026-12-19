@@ -61,7 +61,7 @@ struct WoofRequestScreenCapturePanel {
             });
           };
           // Persisted allow / deny
-          UniRowOfCapsuleButtons() {
+          UniRowOfCapsuleButtons({ vertical: !this.myUi.myLayout.wideMode }) {
             MooCapsuleButton({
               text: $r('app.string.General_allow_persisted'),
               needDoubleConfirm: true,
