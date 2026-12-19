@@ -263,20 +263,22 @@ export class meowUiHost {
   /**
    * Go backwards in web.
    * @returns if go back is successful. E.g. if there is no backward page, then we cannot go back, return false.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (require a current tab)
    */
   private goBackWeb() {
+    // A window can have tabs while currentTab is undefined (for example all
+    // tabs are asleep), or currentTab may point at a tab without a controller
+    // while a sleep/switch is in flight. There is no current page to go back or close.
+    if (!this.myTabs.currentTab?.controller) {
+      return false;
+    }
     const tabBackSuccessful = this.myTabs.goBackCurrent();
     if (tabBackSuccessful) {
       return true;
-    } else {
-      // Try close tab
-      if (this.myTabs.tabs.length > 0) {
-        this.myTabs.closeCurrent();
-        return true;
-      } else {
-        return false;
-      }
     }
+    // Try close tab
+    this.myTabs.closeCurrent();
+    return true;
   }
 
   // WINDOW

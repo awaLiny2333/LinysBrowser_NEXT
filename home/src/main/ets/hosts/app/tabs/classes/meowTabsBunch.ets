@@ -176,19 +176,26 @@ export class meowTabsBunch {
   /**
    * Requests a tab to sleep.
    * @param index The index of the tab to sleep.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (keep the delayed switch identity-safe)
    */
   async requestSleep(index: number) {
     if (index < 0 || index >= this.tabs.length) {
       meow(`Index ${index} out of bounds!`, 'meowTabsBunch][requestSleep', meowLevel.ERROR);
       return;
     }
-    await this.tabs[index].requestSleep();
-    // Set UI correctly if closing the current-viewing tab.
-    if (this.tabs[index] == this.currentTab) {
+    const sleepingTab = this.tabs[index];
+    await sleepingTab.requestSleep();
+    // Set UI correctly if closing the current-viewing tab. Only clear currentTab
+    // if this exact tab is still current and still asleep; the user may have
+    // opened/switched tabs while the async sleep was finishing, or re-selected
+    // (woken) this tab before the delayed switch.
+    if (this.currentTab == sleepingTab && !sleepingTab.controller) {
       setTimeout(() => {
-        animateToImmediately(defaultAnimation(), () => {
-          this.switchTo(undefined);
-        });
+        if (this.currentTab == sleepingTab && !sleepingTab.controller) {
+          animateToImmediately(defaultAnimation(), () => {
+            this.switchTo(undefined);
+          });
+        }
       }); // Use timeout to protect animation.
     }
   }
@@ -279,35 +286,22 @@ export class meowTabsBunch {
   // ACTIONS
 
   /**
-   * Ensures there is at least one tab.
-   * @returns True if a new tab was created, false if nothing done.
-   */
-  private async ensureTheresOneTab(overwriteUrl?: string) {
-    if (this.tabs.length == 0) {
-      await this.newTabWrapped(overwriteUrl);
-      this.switchTo(0);
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * Loads an url on current tab.
-   * @param url
+   * Loads a URL on the current tab. If there is no loadable current tab
+   * (no tabs at all, or every tab is asleep), creates a new tab with the URL.
+   *
+   * @param url The URL to load.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (handle missing/sleeping current tab)
    */
   async loadOnCurrentTab(url: string) {
-    const hasCreated = await this.ensureTheresOneTab(url);
-    if (hasCreated) {
-      // Do nothing
-    } else {
-      try {
-        if (this.currentTab?.controller) {
-          this.currentTab.restoringWebState = false;
-          this.currentTab.controller.loadUrl(url);
-        }
-      } catch (e) {
-        meow(`failed: ${e}`, 'meowTabsBunch][loadOnCurrentTab', meowLevel.ERROR);
-      }
+    if (!this.currentTab?.controller) {
+      await this.newTabWrapped(url);
+      return;
+    }
+    try {
+      this.currentTab.restoringWebState = false;
+      this.currentTab.controller.loadUrl(url);
+    } catch (e) {
+      meow(`failed: ${e}`, 'meowTabsBunch][loadOnCurrentTab', meowLevel.ERROR);
     }
   }
 
