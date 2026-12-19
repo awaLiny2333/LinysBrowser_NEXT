@@ -18,6 +18,8 @@ struct MooTextInputV2 {
   @Event onChange: (c: string) => void;
   @Event onSubmit: () => void;
   @Event onDropMe: () => void;
+  @Event onFocusMe: () => void;
+  @Event onBlurMe: () => void;
 
   build() {
     Row({ space: standardSpacing }) {
@@ -48,7 +50,13 @@ struct MooTextInputV2 {
         })
         .onDrop(() => {
           this.onDropMe();
-        });
+        })
+        .onFocus(() => {
+          this.onFocusMe();
+        })
+        .onBlur(() => {
+          this.onBlurMe();
+        })
     }
     .layoutWeight(this.outerAutoExpand ? 1 : undefined)
     .height(this.myHeight);

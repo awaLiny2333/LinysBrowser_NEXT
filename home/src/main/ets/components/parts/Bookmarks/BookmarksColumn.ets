@@ -1,6 +1,8 @@
 import { unifiedDataChannel, uniformTypeDescriptor } from '@kit.ArkData';
 import { meow, meowLevel } from '../../../catstypicalframework/utils/catsLogger';
 import { defaultInnerRadius } from '../../../catstypicalframework/utils/ui';
+import { openDialogRequestType } from '../../../hosts/system/dialogs/classes/meowDialogManager';
+import { requestDialog } from '../../../hosts/system/dialogs/scripts/dialog';
 import { meowAppHost } from '../../../hosts/system/windows/classes/meowAppHost';
 import { meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
 import { getCreateMyApp } from '../../../hosts/system/windows/scripts/helpers';
@@ -38,8 +40,9 @@ struct BookmarksColumn {
   @Local inDragMode: boolean = true; // By default true, to allow dragging instead of rearranging. TODO: find an elegant way to have them coexist.
   @Local inMore: boolean = false; // By default false, to allow showing more options.
   @Local refreshFlag: boolean = false;
-  listScroller: Scroller = new Scroller();
   @Local somethingDraggingAboveMe: boolean = false;
+  @Local expandedItems: Set<meowBookmarkItem> = new Set();
+  listScroller: Scroller = new Scroller();
   // Requests
   @Event requestSaveAndBroadcastSync: () => void; // Request the MeowBookmarksPanel to save changes to disk, and request an app-wide broadcast of refresh to sync bookmarks statuses.
   @Event requestImport: () => void;
@@ -191,10 +194,17 @@ struct BookmarksColumn {
                 } catch (e) {
                   meow(`Error deleting bookmark: ${e}`, 'BookmarksColumn][onDelete', meowLevel.ERROR);
                 }
+                this.expandedItems.delete(item.item);
+              },
+              onEditExpand: () => {
+                this.expandedItems.add(item.item);
+              },
+              onEditShrink: () => {
+                this.expandedItems.delete(item.item);
               }
             })
               .opacity((this.selectMode && !item.item.isFolder) || (this.myApp.dataTunnelForBookmarks?.item == item.item) ? 0.5 : 1) // This might be potentially a performance throttle, but it works for now... :P
-              .draggable(this.inDragMode && !this.selectMode ? true : undefined)
+              .draggable(this.inDragMode && !this.selectMode && !this.expandedItems.has(item.item) ? true : undefined)
               .onDragStart((event: DragEvent) => {
                 if (this.selectedItem == item.item) {
                   this.requestSubLevelClose();
@@ -211,7 +221,7 @@ struct BookmarksColumn {
               });
           };
         })
-        .onMove((from: number, to: number) => {
+        .onMove(!this.inDragMode && !this.selectMode ? (from: number, to: number) => {
           try {
             const item = this.folder.children.splice(from, 1);
             this.folder.children.splice(to, 0, item[0]);
@@ -219,7 +229,7 @@ struct BookmarksColumn {
           } catch (e) {
             meow(`Error moving item: ${e}`, 'BookmarksColumn][onMove', meowLevel.ERROR);
           }
-        })
+        } : undefined)
         .virtualScroll();
     }
     .opacity(this.somethingDraggingAboveMe ? 0.5 : 1)
@@ -246,9 +256,18 @@ struct BookmarksColumn {
 
         // Export folder.
         MooSymbolButton({
-          icon: $r('sys.symbol.rectangle_and_arrowshape_turn_up_right'),
+          icon: $r('sys.symbol.save'),
           clickAction: () => {
             this.requestExport();
+          }
+        });
+
+        // Toggle drag mode
+        MooSymbolButton({
+          icon: this.inDragMode ? $r('sys.symbol.move') : $r('sys.symbol.swap'),
+          onHold: true,
+          clickAction: () => {
+            this.inDragMode = !this.inDragMode;
           }
         });
 
@@ -293,12 +312,12 @@ struct BookmarksColumn {
           }
         });
 
-        // Toggle drag mode
+        // Open in bookmarks dialog
         MooSymbolButton({
-          icon: this.inDragMode ? $r('sys.symbol.move') : $r('sys.symbol.swap'),
-          onHold: true,
+          icon: $r('sys.symbol.arrow_right_up_and_square'),
+          isEnabled: this.myUi.myDialog.isEmpty(),
           clickAction: () => {
-            this.inDragMode = !this.inDragMode;
+            requestDialog(this.myUi.myDialog, openDialogRequestType.BOOKMARKS, undefined, false);
           }
         });
       } else {

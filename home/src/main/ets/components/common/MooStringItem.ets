@@ -1,5 +1,5 @@
 import { defaultItemRadius } from '../../catstypicalframework/utils/ui';
-import { standardSpacing,meowThemeColorType } from '../constants';
+import { standardSpacing, meowThemeColorType } from '../constants';
 import { defaultAnimation, getColor, isPreferRightHand, useEffects } from '../settings';
 import { MooCapsuleButton } from './MooCapsuleButton';
 import { MooSymbolButtonSmall } from './MooSymbolButtonSmall';
@@ -32,6 +32,8 @@ struct MooStringItem {
   @Event onEdited: (newValues: string[]) => void;
   @Event clickAction: (selectedIndex: number) => void;
   @Event onDelete: (index: number) => void;
+  @Event onEditExpand: (index: number) => void;
+  @Event onEditShrink: (index: number) => void;
   // UI
   @Local displayLabel: string = this.item[0];
   @Local isEditing: boolean = false;
@@ -45,19 +47,21 @@ struct MooStringItem {
           .layoutWeight(this.isEditing ? 1 : undefined)
           .margin({ top: standardSpacing * 0.5, bottom: standardSpacing * 0.5 })
           .padding(isPreferRightHand() ? { left: standardSpacing } : { right: standardSpacing });
-        
+
         // Small button
         if (this.allowEdit) {
           if (this.isEditing) {
             MooSymbolButtonSmall($r('sys.symbol.chevron_down'), () => {
               animateToImmediately(defaultAnimation(), () => {
                 this.isEditing = false;
+                this.onEditShrink(this.index);
               });
             });
           } else {
             MooSymbolButtonSmall($r('sys.symbol.pencil_line'), () => {
               animateToImmediately(defaultAnimation(), () => {
                 this.isEditing = true;
+                this.onEditExpand(this.index);
               });
             });
           }
@@ -108,6 +112,7 @@ struct MooStringItem {
             clickAction: () => {
               animateToImmediately(defaultAnimation(), () => {
                 this.isEditing = false;
+                this.onEditShrink(this.index);
                 this.onDelete(this.index);
               });
             },
@@ -145,6 +150,7 @@ struct MooStringItem {
     animateToImmediately(defaultAnimation(), () => {
       this.isEditing = false;
     });
+    this.onEditShrink(this.index);
   }
 
   @Monitor('item')

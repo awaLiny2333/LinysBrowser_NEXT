@@ -1,6 +1,6 @@
 import collections from "@arkts.collections";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
-import lazy { fileDocumentPick2Path, fileDocumentPickSave, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
+import lazy { fileDocumentPick2Path, fileDocumentPickSave, makeFilenameLegal, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import lazy { isMatchFast, tokenize } from "../../../../catstypicalframework/utils/strings";
 import lazy { nowHtmlTimestamp } from "../scripts/helpers";
 import lazy { parseBookmarksConcurrent, parseToHTMLConcurrent } from "../scripts/parser";
@@ -187,7 +187,7 @@ export class meowBookmarkStash {
       meow(`Failed to export HTML to documents. htmlText is empty!`, 'meowBookmarkStash][exportHTMLtoDocuments', meowLevel.WARN);
       return false;
     }
-    await fileDocumentPickSave('Bookmarks.html', htmlText);
+    await fileDocumentPickSave(`${makeFilenameLegal(folder.title)}.html`, htmlText);
     return true;
   }
 
