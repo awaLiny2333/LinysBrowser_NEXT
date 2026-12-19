@@ -9,10 +9,15 @@
  * [data] at dataFilePath is not loaded to the bundle,
  * but its segments are requested to be read from disk in each request of query.
  * This saves memory, i guess, if the data file is really large.
+ *
+ * The text index format is owned by scripts/indexFormat.ets. Its decoder accepts
+ * both the standard newline-terminated format and legacy files whose final
+ * field ends at EOF, so existing indexes stay readable without a rebuild.
  */
 
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 import lazy { readArrayBufferConcurrent } from "../../../../catstypicalframework/utils/storage";
+import { parseHistoryIndexEntries } from "../scripts/indexFormat";
 import { collections, fastbuffer } from "@kit.ArkTS";
 
 @Sendable
@@ -29,8 +34,13 @@ export class meowHistoryIndexFileBundle {
 
   /**
    * Reads the index file and generate the map of keys to index data positins.
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (shared codec parsing; previous parser optimized by ChatGLM @ Apr 6 2026)
    */
   async init() {
+    this.ready = false;
+    this.indexKeyHeaders.clear();
+
     // Read the index file.
     const indexFileBundle = await readArrayBufferConcurrent(this.indexFilePath);
     if (!indexFileBundle) {
@@ -38,53 +48,18 @@ export class meowHistoryIndexFileBundle {
       return;
     }
 
-    // Read and parse
+    // Read and parse.
     try {
       const text = fastbuffer.from(indexFileBundle).toString();
+      const parsed = parseHistoryIndexEntries(text);
+      if (!parsed.complete) {
+        meow(`Malformed or truncated index file ${this.indexFilePath}; parsing incomplete.`, 'meowHistoryIndexFileBundle', meowLevel.ERROR);
+        return;
+      }
 
-      // const lines = indexText.split('\n');
-      // for (let i = 0; i < lines.length; i += 3) {
-      //   if (lines[i] === '') continue;
-      //   const key = lines[i];
-      //   const positionStart = Number(lines[i + 1]);
-      //   const length = Number(lines[i + 2]);
-      //   this.indexKeyHeaders.set(key, new meowHistoryIndexHeader(positionStart, length));
-      // }
-
-      // Optimized by ChatGLM @ Apr 6 2026
-      const len = text.length;
-      let pos = 0;
-
-      while (pos < len) {
-        // --- 读取第 1 行：Key ---
-        let nextNl = text.indexOf('\n', pos);
-        if (nextNl === -1) break; // 文件读完了或者格式损坏，直接终止
-
-        // 🚀 极速跳过空行：如果 pos 等于 nextNl，说明这两个符号之间没有字符，直接跳过，连 substring 都不调用！
-        if (pos === nextNl) {
-          pos = nextNl + 1;
-          continue;
-        }
-
-        // 只有确认不是空行，才去截取字符串（避免无意义的内存分配）
-        const key = text.substring(pos, nextNl);
-        pos = nextNl + 1;
-
-        // --- 读取第 2 行：Position Start ---
-        nextNl = text.indexOf('\n', pos);
-        if (nextNl === -1) break;
-        // 使用 parseInt 替代 Number()，对于纯整数字符串，parseInt 更快且不会有浮点数转换的开销
-        const positionStart = parseInt(text.substring(pos, nextNl), 10);
-        pos = nextNl + 1;
-
-        // --- 读取第 3 行：Length ---
-        nextNl = text.indexOf('\n', pos);
-        if (nextNl === -1) break;
-        const length = parseInt(text.substring(pos, nextNl), 10);
-        pos = nextNl + 1;
-
-        // --- 存入 Map ---
-        this.indexKeyHeaders.set(key, new meowHistoryIndexHeader(positionStart, length));
+      for (let i = 0; i < parsed.entries.length; i++) {
+        const entry = parsed.entries[i];
+        this.indexKeyHeaders.set(entry.key, new meowHistoryIndexHeader(entry.positionStart, entry.length));
       }
 
       this.ready = true;

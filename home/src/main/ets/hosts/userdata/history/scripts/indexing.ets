@@ -3,6 +3,7 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
 import lazy { saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import lazy { meowHistoryChunk } from "../classes/meowHistoryChunk";
 import lazy { meowHistoryIndexFileBundle } from "../classes/meowHistoryIndexFileBundle";
+import { encodeHistoryIndexEntries, HistoryIndexEntry } from "./indexFormat";
 
 // Build
 /**
@@ -11,6 +12,8 @@ import lazy { meowHistoryIndexFileBundle } from "../classes/meowHistoryIndexFile
  * @param chunkYear The year of the chunk.
  * @param chunkMonth The month of the chunk. Ordering start with 1.
  * @param chunkPath The path of the chunk.
+ *
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (shared codec serialization)
  */
 @Concurrent
 async function buildIndexToDiskSync(indexBasePath: string, chunk: meowHistoryChunk, cleanRebuild: boolean) {
@@ -65,18 +68,23 @@ async function buildIndexToDiskSync(indexBasePath: string, chunk: meowHistoryChu
   const dataView = new Float64Array(dataBuffer);
 
   // 2. Fill the data and index arrays
-  const indexLines: string[] = [];
+  const indexEntries: HistoryIndexEntry[] = [];
   let currentOffset = 0;
   indexMap.forEach((ids, key) => {
     if (ids.length > 0) {
       dataView.set(ids, currentOffset);
     }
-    indexLines.push(key, String(currentOffset), String(ids.length));
+    const entry: HistoryIndexEntry = {
+      key: key,
+      positionStart: currentOffset,
+      length: ids.length
+    };
+    indexEntries.push(entry);
     currentOffset += ids.length;
   });
 
-  // 3. Join the index lines with \n
-  const indexText = indexLines.join('\n');
+  // 3. Serialize via the shared codec. Every header is newline-terminated.
+  const indexText = encodeHistoryIndexEntries(indexEntries);
 
   // Save files
   await saveHybridSafe(`${indexChunkPath}.v2.index`, indexText, true);
