@@ -728,6 +728,7 @@ export class meowTabInfo {
    * Requests the meowHistorian to save a new history after a certain period of time.
    * Also requests a saving of web state!
    * @param timeout The timeout.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (guard history completion on save result)
    */
   tryPunchHistoryWebState(timeout: number, sourceInfo: string) {
     if (this.restoringWebState) {
@@ -765,7 +766,10 @@ export class meowTabInfo {
 
       // If no EXACT DUPLICATE entries, and ok to record history.
       if (exactDuplicateTimestamp == undefined && this.url && recordNewHistoryFromSettings()) {
-        myHistory.pushHistory(newEntry).then(async () => {
+        myHistory.pushHistory(newEntry).then(async (saved) => {
+          if (!saved) {
+            return;
+          }
           if (duplicateUrlEntries.length == 0) {
             // Completely NO DUPLICATE.
             // Is a completely NEW History.
@@ -786,6 +790,8 @@ export class meowTabInfo {
           }
           // Broadcast sync UI.
           globalMessage(meowAppMessageType.HISTORY_ADDED);
+        }).catch((e: Error) => {
+          meow(`Failed to update history state: ${e}`, logTag, meowLevel.ERROR);
         });
       } else {
         if (this.url && recordNewHistoryFromSettings()) {

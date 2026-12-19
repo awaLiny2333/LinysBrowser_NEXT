@@ -1,7 +1,7 @@
 import { fastbuffer } from "@kit.ArkTS";
 import { webview } from "@kit.ArkWeb";
 import { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
-import { listFilesUnderDir, readArrayBufferConcurrent, saveHybrid } from "../../../../catstypicalframework/utils/storage";
+import { listFilesUnderDir, readArrayBufferConcurrent, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
 import { adBlockExceptions } from "../settings";
 import { UIContext } from "@kit.ArkUI";
 
@@ -51,6 +51,7 @@ export async function applyEasyListFromDisk() {
  * @param tempDir  - temp directory for the output file (tempDir + '/easylist.txt')
  * @returns the path of the combined file
  * @author DeepSeek Web @ May 27 2026
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (atomic overwrite via saveHybridSafe)
  */
 async function combineEasyListToDisk(filesDir: string, tempDir: string) {
   // 1. Get the list of rule files, sorted for a predictable merge order
@@ -102,7 +103,7 @@ async function combineEasyListToDisk(filesDir: string, tempDir: string) {
   // 5. Save the clean, deduplicated list
   const combined = deduplicatedLines.join('\n');
   const filePath = tempDir + '/easylist.txt';
-  await saveHybrid(filePath, combined);
+  await saveHybridSafe(filePath, combined);
 
   // 6. Report the grooming results
   const totalLines = allLines.length;

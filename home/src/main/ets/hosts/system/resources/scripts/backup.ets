@@ -8,6 +8,7 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
 import lazy { dirCopy, ensureDirectoryExist, fileCopy, fileDocumentPick2Path, fileDocumentPickCopySave, fileDocumentPickSave } from "../../../../catstypicalframework/utils/storage";
 import lazy { getMySettings } from "../../../../components/settings";
 import lazy { meowManagedSettingsInitResult } from "../../../userdata/settings/classes/meowManagedSettings";
+import lazy { applyThirdPartyCookies } from "../../../app/tabs/scripts/cookies";
 
 export enum importResult {
   OK,
@@ -51,6 +52,7 @@ export async function exportSettings() {
 /**
  * Import settings from a file, calling a picker.
  * @returns A meowManagedSettingsInitResult.
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (reapply third-party cookie setting after import)
  */
 export async function importSettings(): Promise<meowManagedSettingsInitResult> {
   const mySettings = getMySettings();
@@ -63,6 +65,7 @@ export async function importSettings(): Promise<meowManagedSettingsInitResult> {
     } else {
       await mySettings.initFrom(); // Reset to the original settings.
     }
+    applyThirdPartyCookies();
     mySettings.requestSaveToDisk();
     return r;
   }

@@ -4,6 +4,7 @@ import { MooTextModifier } from '../../../../components/common/MooTextModifier';
 import { UniContentCard } from '../../../../components/common/UniContentCard';
 import { mooTextType, standardSpacing } from '../../../../components/constants';
 import { getMySettings } from '../../../../components/settings';
+import { applyThirdPartyCookies } from '../../../../hosts/app/tabs/scripts/cookies';
 import { openDialogRequestType } from '../../../../hosts/system/dialogs/classes/meowDialogManager';
 import { requestDialog } from '../../../../hosts/system/dialogs/scripts/dialog';
 import { meowUiHost } from '../../../../hosts/system/windows/classes/meowUiHost';
@@ -35,6 +36,7 @@ struct SettingsSecurity {
           isOn: this.mySettings.settingsData[34].value as boolean,
           onChange: (r) => {
             this.mySettings.setByIndex(34, r);
+            applyThirdPartyCookies();
           }
         });
         MooCapsuleButton({

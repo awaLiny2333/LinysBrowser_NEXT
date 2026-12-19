@@ -139,7 +139,7 @@ struct SettingsGeneral {
           onDelete: (n) => {
             searchEngineList().splice(n, 1);
             this.mySettings.requestSaveToDisk();
-            globalMessage(meowAppMessageType.SETTINGS_SE_REFRESH, this.selectedIndexUA);
+            globalMessage(meowAppMessageType.SETTINGS_SE_REFRESH, this.selectedIndexSE);
           },
           onSelect: (n) => {
             this.selectedIndexSE = n;
