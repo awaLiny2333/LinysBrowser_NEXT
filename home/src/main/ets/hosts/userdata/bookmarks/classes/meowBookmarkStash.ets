@@ -187,7 +187,7 @@ export class meowBookmarkStash {
       meow(`Failed to export HTML to documents. htmlText is empty!`, 'meowBookmarkStash][exportHTMLtoDocuments', meowLevel.WARN);
       return false;
     }
-    await fileDocumentPickSave(`${makeFilenameLegal(folder.title)}.html`, htmlText);
+    await fileDocumentPickSave(makeFilenameLegal(`${folder.title}.html`), htmlText);
     return true;
   }
 
