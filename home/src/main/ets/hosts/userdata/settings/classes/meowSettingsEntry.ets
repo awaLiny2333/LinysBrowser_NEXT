@@ -1,4 +1,4 @@
-import lazy { escapeForJson } from "../scripts/helpers";
+import lazy { decodeStringArray, decodeStringPairs, encodeStringArray, encodeStringPairs, escapeForJson } from "../scripts/valueFormat";
 
 export enum meowSettingsEntryType {
   UNDEFINED = '',
@@ -28,6 +28,8 @@ export class meowSettingsEntry {
    * @param newValue The string representation of the value.
    * @param compareMode Use compare mode or not. If set true, then
    * @returns An array containing the key, old value, and new value (if changes are made).
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (array/pair codec integration)
    */
   setValueFromString(newValue: string, compareMode: boolean = false) {
     let thisValue = '';
@@ -53,24 +55,11 @@ export class meowSettingsEntry {
         this.value = newValue === 'true';
         break;
       case meowSettingsEntryType.STRING_ARRAY:
-        if (newValue) {
-          this.value = newValue.split('\n').map(item => item.trim());
-        } else {
-          this.value = [];
-        }
+        this.value = decodeStringArray(newValue);
         // console.warn(`${this.key}, ${this.type}, ${this.value}`);
         break;
       case meowSettingsEntryType.STRING_ARRAY_PAIR:
-        if (newValue) {
-          const seq = newValue.split('\n').map(item => item.trim());
-          const result: string[][] = [];
-          for (let i = 0; i < seq.length; i += 2) {
-            result.push([seq[i], seq[i + 1]]);
-          }
-          this.value = result;
-        } else {
-          this.value = [];
-        }
+        this.value = decodeStringPairs(newValue);
         break;
       default:
         this.value = undefined;
@@ -91,6 +80,8 @@ export class meowSettingsEntry {
   /**
    * Converts the value to a string.
    * @returns The string representation in JSON compatible style of the value. Returns empty if the value is undefined.
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (array/pair codec integration)
    */
   private valueToString() {
     if (this.value === undefined) {
@@ -100,15 +91,13 @@ export class meowSettingsEntry {
       case meowSettingsEntryType.NUMBER:
         return this.value?.toString() || '0';
       case meowSettingsEntryType.STRING:
-        return escapeForJson(this.value?.toString()) || '';
+        return escapeForJson(this.value?.toString());
       case meowSettingsEntryType.BOOLEAN:
         return this.value?.toString() || 'false';
       case meowSettingsEntryType.STRING_ARRAY:
-        const escapedLines = (this.value as string[]).map(line => escapeForJson(line));
-        return escapedLines.join('\\n');
+        return encodeStringArray(this.value as string[]);
       case meowSettingsEntryType.STRING_ARRAY_PAIR:
-        const escapedLinesOfPairs = (this.value as string[][]).map(pair => escapeForJson(pair[0]) + '\\n' + escapeForJson(pair[1]));
-        return escapedLinesOfPairs.join('\\n');
+        return encodeStringPairs(this.value as string[][]);
       default:
         return '';
     }
