@@ -142,6 +142,8 @@ export function earlyOnCreate(context: Context, launchWant: Want) {
 /**
  * Called on windowStageCreate, before everything.
  * @param context The context.
+ *
+ * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (zone first-window guard)
  * */
 export async function earlyOnWindowStageCreate(context: Context) {
   const startTime = Date.now();
@@ -171,22 +173,26 @@ export async function earlyOnWindowStageCreate(context: Context) {
     ensureDirectoryExist(`${context.filesDir}/continues`), // Last opened tabs
   ]);
 
-  // CONTINUE
-  const restoreLastTabs = startUpOptionFromSettings() == 'continue';
-  if (!restoreLastTabs) {
-    await clearDirectory(`${context.filesDir}/continues`);
-  } else {
-    // Find old [continues/${windowId}] directory
-    const files = await listFilesUnderDir(`${context.filesDir}/continues`);
-    if (files && files.length > 0) {
-      const newWorkingDir = `${context.filesDir}/continues/${files[0]}`;
-      const myUi: meowUiHost = AppStorageV2.connect(meowUiHost, `meowUiHost_${myWindowId}`)!;
-      myUi.workingDir = newWorkingDir;
-      // Clear others
-      // TODO: THIS IS NOT PERFECT FOR USER DATA RECOVERY. WE ARE LOSING DATA.
-      for (let i = 1; i < files.length; i++) {
-        await removeDir(`${context.filesDir}/continues/${files[i]}`);
-        meow(`Removed old [continues/${files[i]}] directory.`, 'earlyOnWindowStageCreate', meowLevel.WARN);
+  const myUi: meowUiHost = AppStorageV2.connect(meowUiHost, `meowUiHost_${myWindowId}`)!;
+
+  // Zones are persistent workspaces: never adopt or clear continues for a zone first window.
+  if (!myUi.isZone) {
+    // CONTINUE
+    const restoreLastTabs = startUpOptionFromSettings() == 'continue';
+    if (!restoreLastTabs) {
+      await clearDirectory(`${context.filesDir}/continues`);
+    } else {
+      // Find old [continues/${windowId}] directory
+      const files = await listFilesUnderDir(`${context.filesDir}/continues`);
+      if (files && files.length > 0) {
+        const newWorkingDir = `${context.filesDir}/continues/${files[0]}`;
+        myUi.workingDir = newWorkingDir;
+        // Clear others
+        // TODO: THIS IS NOT PERFECT FOR USER DATA RECOVERY. WE ARE LOSING DATA.
+        for (let i = 1; i < files.length; i++) {
+          await removeDir(`${context.filesDir}/continues/${files[i]}`);
+          meow(`Removed old [continues/${files[i]}] directory.`, 'earlyOnWindowStageCreate', meowLevel.WARN);
+        }
       }
     }
   }

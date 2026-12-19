@@ -80,6 +80,13 @@ export class meowTabsBunch {
     return this.myUi.workingDir;
   }
 
+  /**
+   * Restores tab shells from the given WebState directory. An empty directory
+   * leaves the window empty (no fallback tab is created).
+   *
+   * @param dir The directory to load WebState files from.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (use passed directory and clamp stat index)
+   */
   async loadAllStatesFromDir(dir: string) {
     const startTime = Date.now();
     if (!meowTabsBunch.initialized) {
@@ -98,7 +105,7 @@ export class meowTabsBunch {
       const newTab = new meowTabInfo(this.myUi);
       newTab.restoringWebState = true; // Mark the tab to be restored / restorable?
       newTab.webStateId = stateName;
-      const labelPath = `${this.workingDir}/${stateName}_label`;
+      const labelPath = `${dir}/${stateName}_label`;
 
       try {
         const label = fastbuffer.from(await readArrayBuffer(labelPath)).toString();
@@ -112,7 +119,7 @@ export class meowTabsBunch {
     tabs2bAdded.push(...await Promise.all(readPromises));
 
     // Read stat
-    const statPath = `${this.workingDir}/stat`;
+    const statPath = `${dir}/stat`;
     let switchTargetIdx = 0;
     try {
       const stat = fastbuffer.from(await readArrayBuffer(statPath)).toString();
@@ -132,6 +139,10 @@ export class meowTabsBunch {
       // Nothing works
       return;
     }
+
+    // Clamp a corrupted/out-of-range stat index; switchTo clamps the upper
+    // bound but a negative index would clear currentTab.
+    switchTargetIdx = Math.max(0, Math.min(switchTargetIdx, baseFiles.length - 1));
 
     // Push and switch
     // We need a setTimeout to make animation work.

@@ -164,12 +164,21 @@ export class meowUiHost {
 
   /**
    * Ensures the working directory exist and determines if isZone.
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (zone restore policy)
    */
   async initWorkingDir() {
     const alreadyExist = await ensureDirectoryExist(this.workingDir); // Opened tabs for this window.
     meow(`Ensured directory [${this.workingDir}]. isZone = [${this.isZone}]. alreadyExist = [${alreadyExist}].`, `meowUiHost][initWorkingDir][${this.windowId}`, meowLevel.WARN);
 
-    // Load something
+    // Zones are persistent workspaces: always restore their own tab state,
+    // regardless of the global start-up option. An empty zone stays empty.
+    if (this.isZone) {
+      await this.myTabs.loadAllStatesFromDir(this.workingDir);
+      return;
+    }
+
+    // Load something for normal windows.
     const startUpOption = startUpOptionFromSettings();
     if (startUpOption == 'continue') {
       await this.myTabs.loadAllStatesFromDir(this.workingDir);
