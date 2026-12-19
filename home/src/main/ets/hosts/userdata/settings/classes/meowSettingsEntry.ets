@@ -36,7 +36,7 @@ export class meowSettingsEntry {
     let compareNewValue = '';
     if (compareMode) {
       thisValue = this.valueToString();
-      compareNewValue = newValue.replaceAll('\n', '\\n');
+      compareNewValue = this.valueToCompareString(newValue);
       if (compareNewValue == thisValue) {
         // meow(`Skipped [${this.key}] - [${newValue}] because target is same as current.`, 'meowSettingsEntry][setValueFromString', meowLevel.INFO);
         return [this.key, thisValue];
@@ -75,6 +75,32 @@ export class meowSettingsEntry {
    */
   toString(): string {
     return `    "${this.key}": "${this.valueToString()}"`;
+  }
+
+  /**
+   * Encodes an incoming raw settings value into the same JSON-escaped form
+   * produced by valueToString(). Used by compare mode so quotes, backslashes,
+   * tabs, and array normalization do not produce false change reports.
+   *
+   * @param newValue The raw value from the settings JSON.
+   * @returns The canonical encoded fragment for comparison.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026
+   */
+  private valueToCompareString(newValue: string): string {
+    switch (this.type) {
+      case meowSettingsEntryType.NUMBER:
+        return Number(newValue).toString() || '0';
+      case meowSettingsEntryType.STRING:
+        return escapeForJson(newValue);
+      case meowSettingsEntryType.BOOLEAN:
+        return (newValue === 'true').toString();
+      case meowSettingsEntryType.STRING_ARRAY:
+        return encodeStringArray(decodeStringArray(newValue));
+      case meowSettingsEntryType.STRING_ARRAY_PAIR:
+        return encodeStringPairs(decodeStringPairs(newValue));
+      default:
+        return '';
+    }
   }
 
   /**

@@ -97,7 +97,9 @@ export class meowTabsBunch {
     // Read tabs
     const tabs2bAdded: meowTabInfo[] = [];
     const files = await listFilesUnderDir(dir) || [];
-    const baseFiles = files.filter(name => (!name.endsWith('l') && !name.endsWith('ua') && name != 'stat')); // Filter out 'url' and 'label', which both end with 'l', and filter out ua
+    // Only canonical tab state IDs are tabs. This excludes _label/_url/_ua files,
+    // stat, and saveHybridSafe temp leftovers such as <id>.tmp.<timestamp>.<uuid>.
+    const baseFiles = files.filter(name => /^meow_[0-9a-f]+$/.test(name));
     baseFiles.sort((a, b) => a.localeCompare(b));
 
     // Use parallel promises to accelerate.
@@ -287,13 +289,14 @@ export class meowTabsBunch {
 
   /**
    * Loads a URL on the current tab. If there is no loadable current tab
-   * (no tabs at all, or every tab is asleep), creates a new tab with the URL.
+   * (no tabs at all, every tab is asleep, or the current tab is in the middle
+   * of sleeping), creates a new tab with the URL.
    *
    * @param url The URL to load.
    * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (handle missing/sleeping current tab)
    */
   async loadOnCurrentTab(url: string) {
-    if (!this.currentTab?.controller) {
+    if (!this.currentTab?.controller || this.currentTab.sleeping) {
       await this.newTabWrapped(url);
       return;
     }
@@ -402,6 +405,7 @@ export class meowTabsBunch {
   /**
    * Switch to a tab. Auto calls the tab to restore web state if it is not active.
    * @param target The tab index or the meowTabInfo itself.
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (clear the sleeping flag on wake)
    */
   switchTo(target: number | meowTabInfo | undefined) {
     if (this.currentNode) {
@@ -423,6 +427,9 @@ export class meowTabsBunch {
     } else {
       this.currentTab = target;
     }
+
+    // Selecting a tab wakes it; its controller/node are (re)created below.
+    this.currentTab.sleeping = false;
 
     if (!this.currentTab.controller) {
       this.currentTab.controller = new webview.WebviewController();

@@ -37,6 +37,7 @@ export class meowTabInfo {
   // Web States
   webStateId: string;
   @Trace restoringWebState: boolean = false; // Will be initially set true if this tab needs restoration.
+  sleeping: boolean = false; // True from a sleep request until the tab is selected again; prevents reuse while saving/asleep.
   @Trace wsBackupReqTmId: number | undefined;
   // UI info
   @Trace endOfLoadTimestamp: number = Number.MAX_VALUE; // Requests to save history / webstate after this time should be rejected.
@@ -268,6 +269,8 @@ export class meowTabInfo {
 
   /**
    * Request this tab to sleep.
+   *
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (mark sleeping before the async save)
    */
   async requestSleep() {
     if (this.restoringWebState) {
@@ -276,6 +279,10 @@ export class meowTabInfo {
     if (!this.isActive) {
       return;
     }
+
+    // Block address-bar reuse for the whole async sleep window, not only after
+    // the controller has been destroyed.
+    this.sleeping = true;
 
     // Save current webstate
     await this.saveWebState('sleep');

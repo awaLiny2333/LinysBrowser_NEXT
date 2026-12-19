@@ -39,7 +39,12 @@ export class meowHistoryIndexFileBundle {
    */
   async init() {
     this.ready = false;
-    this.indexKeyHeaders.clear();
+    try {
+      this.indexKeyHeaders.clear();
+    } catch (e) {
+      meow(`Failed to clear index headers for ${this.indexFilePath}: ${e}`, 'meowHistoryIndexFileBundle', meowLevel.ERROR);
+      return;
+    }
 
     // Read the index file.
     const indexFileBundle = await readArrayBufferConcurrent(this.indexFilePath);
