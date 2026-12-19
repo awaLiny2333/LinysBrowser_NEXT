@@ -37,7 +37,7 @@ export class meowTabInfo {
   // Web States
   webStateId: string;
   @Trace restoringWebState: boolean = false; // Will be initially set true if this tab needs restoration.
-  sleeping: boolean = false; // True from a sleep request until the tab is selected again; prevents reuse while saving/asleep.
+  sleepPending: boolean = false; // True only while requestSleep() is saving/tearing down; completed sleep is represented by controller/node being undefined.
   @Trace wsBackupReqTmId: number | undefined;
   // UI info
   @Trace endOfLoadTimestamp: number = Number.MAX_VALUE; // Requests to save history / webstate after this time should be rejected.
@@ -268,9 +268,10 @@ export class meowTabInfo {
   }
 
   /**
-   * Request this tab to sleep.
+   * Request this tab to sleep. The temporary sleepPending flag covers the
+   * asynchronous save/destroy window and is always cleared in finally.
    *
-   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (mark sleeping before the async save)
+   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (single sleepPending flag; exception-safe cleanup)
    */
   async requestSleep() {
     if (this.restoringWebState) {
@@ -279,34 +280,42 @@ export class meowTabInfo {
     if (!this.isActive) {
       return;
     }
+    if (this.sleepPending) {
+      return;
+    }
 
     // Block address-bar reuse for the whole async sleep window, not only after
     // the controller has been destroyed.
-    this.sleeping = true;
+    this.sleepPending = true;
+    try {
+      // Save current webstate
+      await this.saveWebState('sleep');
 
-    // Save current webstate
-    await this.saveWebState('sleep');
+      clearTimeout(this.saveHistoryTimeoutId);
+      clearTimeout(this.wsBackupReqTmId);
+      this.requestDestroyNode();
 
-    clearTimeout(this.saveHistoryTimeoutId);
-    clearTimeout(this.wsBackupReqTmId);
-    this.requestDestroyNode();
+      // setTimeout(() => {
+      // animateToImmediately(defaultAnimation(), () => {
+      this.saveHistoryTimeoutId = undefined;
+      this.wsBackupReqTmId = undefined;
 
-    // setTimeout(() => {
-    // animateToImmediately(defaultAnimation(), () => {
-    this.saveHistoryTimeoutId = undefined;
-    this.wsBackupReqTmId = undefined;
+      // Clear objects.
+      this.popupController = undefined;
+      this.showingPopup = false;
+      this.node = undefined;
+      this.controller = undefined;
 
-    // Clear objects.
-    this.popupController = undefined;
-    this.showingPopup = false;
-    this.node = undefined;
-    this.controller = undefined;
-
-    // Mark
-    this.restoringWebState = true;
-    // });
-    // }); // Use timeout to protect animation.
-    // Give up animation in trade of safety.
+      // Mark
+      this.restoringWebState = true;
+      // });
+      // }); // Use timeout to protect animation.
+      // Give up animation in trade of safety.
+    } catch (e) {
+      meow(`Failed to put this tab to sleep: ${e}`, 'meowTabInfo][requestSleep', meowLevel.ERROR);
+    } finally {
+      this.sleepPending = false;
+    }
   }
 
   // WEB STATES

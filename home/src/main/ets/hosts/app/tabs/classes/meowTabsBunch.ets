@@ -296,7 +296,7 @@ export class meowTabsBunch {
    * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (handle missing/sleeping current tab)
    */
   async loadOnCurrentTab(url: string) {
-    if (!this.currentTab?.controller || this.currentTab.sleeping) {
+    if (!this.currentTab?.controller || this.currentTab.sleepPending) {
       await this.newTabWrapped(url);
       return;
     }
@@ -405,7 +405,6 @@ export class meowTabsBunch {
   /**
    * Switch to a tab. Auto calls the tab to restore web state if it is not active.
    * @param target The tab index or the meowTabInfo itself.
-   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (clear the sleeping flag on wake)
    */
   switchTo(target: number | meowTabInfo | undefined) {
     if (this.currentNode) {
@@ -427,9 +426,6 @@ export class meowTabsBunch {
     } else {
       this.currentTab = target;
     }
-
-    // Selecting a tab wakes it; its controller/node are (re)created below.
-    this.currentTab.sleeping = false;
 
     if (!this.currentTab.controller) {
       this.currentTab.controller = new webview.WebviewController();
