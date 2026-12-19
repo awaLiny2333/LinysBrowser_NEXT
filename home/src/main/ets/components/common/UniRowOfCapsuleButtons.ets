@@ -15,6 +15,8 @@ struct UniRowOfCapsuleButtons {
       Column({ space: standardSpacing }) {
         this.contentsBuilder();
       }
+      // Keep the primary (first) button at the bottom corner in vertical mode.
+      .reverse(true)
       .alignItems(isPreferRightHand() ? HorizontalAlign.End : HorizontalAlign.Start)
       .alignSelf(isPreferRightHand() ? ItemAlign.End : ItemAlign.Start);
     } else {
