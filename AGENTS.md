@@ -2,34 +2,32 @@
 
 > 给 AI agent 与人类开发者的项目手册：先读本文，再按 §13 的顺序看代码。
 >
-> 基线：**BrowserCatSum / 冲浪喵 2.2.0（1000033）**，HarmonyOS API 26，单模块 `home`，单页面 `pages/Index.ets`。本文基于 **2026-12-19** 源码重写；与代码不一致时以代码为准并更新本文。已知问题见 §12，修复后请同步删条目。
+> 基线：**BrowserCatSum / 冲浪喵**，HarmonyOS NEXT 浏览器，单模块 `home`，单页面 `pages/Index.ets`。本文基于当前源码整理，版本号、SDK/构建配置以仓库文件为准；与代码不一致时以代码为准并更新本文。已知问题见 §12，修复后请同步删条目。
 
 ## 1. 项目速览
 
-一个 HarmonyOS NEXT 浏览器。六个关键词：
+一个 HarmonyOS NEXT 浏览器。关键词：
 
 - **单页**：唯一页面 `pages/Index.ets`，无 Router/Navigation；设置、书签、历史、下载、权限、Web 弹窗全部是 `@CustomDialog`。
-- **V2**：全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；0 个 V1 装饰器；无 Redux/ViewModel/DI。
+- **V2**：全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；无 V1 装饰器；无 Redux/ViewModel/DI。
 - **Host 中心**：`@ObservedV2` host 持有状态与业务方法；UI 直接读 host 字段；`meowUiHost` 管单窗口，`meowAppHost` 管跨窗口。
 - **每 tab 独立 Web**：`BuilderNode` + `NodeController` 包一个 `<Web>`；只把当前 tab 的节点挂进 `NodeContainer`。
 - **文件持久化**：不用 Preferences/RelationalStore/分布式 KV；设置、书签、历史、WebState、背景图、备份都是 `fileIo` 自管文件。
-- **集中式对话框**：39 个 `Woof*` 对话框结构、40 个 controller，由 `MeowPlaceForDialogs` + `meowDialogManager` 统一管理。
+- **集中式对话框**：`Woof*` 对话框结构由 `MeowPlaceForDialogs` + `meowDialogManager` 统一管理。
 
 | 项 | 事实 |
 |---|---|
-| 版本 / 包名 | `2.2.0`（1000033） / `meow.liny.browser.cat.uwu` |
-| SDK / 产品 | target `26.0.1`，compatible `26.0.0`；**仅 `default` 产品**（无 `ohos`）；仅 `home` entry HAP |
-| 设备 / 窗口 | phone/tablet/2in1；最小 320×180；`launchType: specified`；`backgroundModes: dataTransfer`；`appClone` 最多 5 |
-| 规模 | 约 213 个 `.ets`（约 2.91 万行）；39 `@CustomDialog`；40 controller；90 条 settings；8 全局 host + 6 每窗口 host；17 权限 |
-| 状态 | 21 `@ObservedV2`、110 `@ComponentV2`、0 V1 装饰器 |
-| 性能 | 356 处 `import lazy`；137 处 `animateToImmediately`、0 处裸 `animateTo`；TaskPool + fastbuffer 广泛使用 |
-| 依赖 / 测试 | 无运行时三方依赖；devDeps 仅 hypium/hamock；仅 1 个模板测试，无 CI，当前 `devecocli` 无 test 命令 |
+| 包名 | `meow.liny.browser.cat.uwu`（应用版本以 `AppScope/app.json5` 为准） |
+| 产品 / 构建 | **仅 `default` 产品**（无 `ohos`）；仅 `home` entry HAP；target/compatible SDK 以 `build-profile.json5` 为准 |
+| 设备 / 窗口 | phone/tablet/2in1；最小 320×180；`launchType: specified`；`backgroundModes: dataTransfer`；支持 `appClone` |
+| 架构 | 全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；无 V1 装饰器 |
+| 性能与依赖 | 无运行时三方依赖，devDeps 仅 hypium/hamock；广泛使用 `import lazy`、`TaskPool`、`fastbuffer`；动画统一 `animateToImmediately`（不写裸 `animateTo`）；测试目前仅模板测试，无 CI，`devecocli` 无 test 命令 |
 
 **当前缺口**：无无痕模式、代理、扩展、自定义错误页、阅读模式/翻译/密码管理；历史无容量上限；下载列表只在内存、无恢复下载；猫抓板不持久化；部分设置不即时生效；HarmonyOS 接续/分享未完成。
 
 ## 2. 构建、运行、测试
 
-当前 `devecocli 1.3.13-alpha` 使用 **`--build-mode`**（旧文档的 `--config-name` 已失效）：
+当前 `devecocli` 使用 **`--build-mode`**（旧文档的 `--config-name` 已失效）：
 
 ```bash
 devecocli build --product default --build-mode debug
@@ -58,9 +56,9 @@ Index（唯一页面）
   └─ catstypicalframework：flows、utils、meowLayout/Avoid/Misc
 ```
 
-**必须先接受的五个事实**
+**必须先接受的关键事实**
 
-1. **`flows.ets` 是 composition root，不是“底层框架”**。`catstypicalframework/utils` 会反向依赖 hosts/components（如 `ui.ets` → `meowUiHost`/`settings`）；依赖图有一个约 **44 文件的强连通分量**，没有严格分层。
+1. **`flows.ets` 是 composition root，不是“底层框架”**。`catstypicalframework/utils` 会反向依赖 hosts/components（如 `ui.ets` → `meowUiHost`/`settings`）；依赖图存在较大的强连通分量，没有严格分层。
 2. **Host 是状态与业务中心**；UI 直接读 host 的 `@Trace` 字段；没有 store/DI/ViewModel。改状态优先走 host 方法（`myUi.submitSearchOrLoad`、`myTabs.switchTo` 等），不要在 UI 层拼装。
 3. **没有 router 页面**。新增“页面”做对话框、侧栏面板或 tab；**不要新增 `pages/*` 或引入 Router/Navigation**。
 4. **每 tab 独立 Web 节点**。空 URL 时 `NodeContainer` 不挂载，露出底层首页（壁纸+快捷方式）。
@@ -77,9 +75,9 @@ Index（唯一页面）
 | `hosts/system/resources/` | `meowResources`、备份/导入导出、缓存、性能 |
 | `hosts/app/tabs/` | `meowTabsBunch`、`meowTabInfo`、`WebNode.ets`（导出 `TabNodeController`，无 `WebNode` 类）、`scripts/zones` 等 |
 | `hosts/app/downloads/`、`hosts/app/scratchingboard/` | 下载委托与后台任务；纯内存猫抓板 |
-| `hosts/userdata/settings/` | 90 项注册表：`scripts/defaultSettingsEntries.ets`、`...Values.ets`；`scripts/valueFormat.ets` 负责数组/PAIR 值编解码；`classes/meowManagedSettings.ets`、`meowSettingsEntry.ets` |
-| `hosts/userdata/bookmarks/`、`history/`、`keyshortcuts/` | Netscape HTML 书签 + TaskPool；月度分块历史 + v2 索引；16 个快捷键 |
-| `pages/Index.ets` | 唯一页面（802 行） |
+| `hosts/userdata/settings/` | 注册表：`scripts/defaultSettingsEntries.ets`、`...Values.ets`；`scripts/valueFormat.ets` 负责数组/PAIR 值编解码；`classes/meowManagedSettings.ets`、`meowSettingsEntry.ets` |
+| `hosts/userdata/bookmarks/`、`history/`、`keyshortcuts/` | Netscape HTML 书签 + TaskPool；月度分块历史 + v2 索引；快捷键 |
+| `pages/Index.ets` | 唯一页面 |
 | `components/parts/`、`components/common/` | 功能 UI（首页/地址栏/侧栏/标签/按钮/Zone/Web 右键）与通用原语（`Moo*`/`Uni*`/`SlotEditButton`/`MooSoloWeb`） |
 | `components/settings.ets`、`components/constants.ets` | UI 语义 getter；UI 常量、按钮/权限枚举 |
 | `dialogs/` | `WoofUniFrame`；`parts/WoofSettings`、`settings/`、`web/`、`public/` |
@@ -90,8 +88,8 @@ Index（唯一页面）
 **启动链**
 
 1. `EntryAbilityStage.onAcceptWant`：有 `parameters.instanceKey` → 采用；有 parameters 无 `instanceKey` → 已有窗口复用 `lastFocusedWindowId`，否则生成；无 parameters → 生成。写 `meowAppHost.lastCreatedInstanceKey`；返回已有 key 会把 Want 路由到已有实例的 `onNewWant`，否则新建窗口。
-2. `EntryAbility.onCreate → earlyOnCreate`：`windowId = lastCreatedInstanceKey || generate...`；首窗口初始化 8 个全局 host，后续窗口跳过；按 `want.parameters.zoneAlias` 设 `workingDir = filesDir/zones/<alias>` 或 `filesDir/continues/<windowId>`；创建 `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`。**`meowLayout`、`meowTabsBunch` 不在这里创建**。
-3. `onWindowStageCreate → earlyOnWindowStageCreate`：仅首窗口（`windowIds.length == 1`）`Promise.all` 读 settings、建 6 个目录；只有**非 Zone 首窗**才处理 continues（`continue` 时抢占 `continues/` 的 `files[0]` 为 `workingDir` 并删除其余，源码自注会丢数据；其他启动项清空 `continues/`）；该步骤在 `loadContent` 前，属首屏关键路径。
+2. `EntryAbility.onCreate → earlyOnCreate`：`windowId = lastCreatedInstanceKey || generate...`；首窗口初始化全局 host，后续窗口跳过；按 `want.parameters.zoneAlias` 设 `workingDir = filesDir/zones/<alias>` 或 `filesDir/continues/<windowId>`；创建 `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`。**`meowLayout`、`meowTabsBunch` 不在这里创建**。
+3. `onWindowStageCreate → earlyOnWindowStageCreate`：仅首窗口（`windowIds.length == 1`）`Promise.all` 读 settings、建运行目录；只有**非 Zone 首窗**才处理 continues（`continue` 时抢占 `continues/` 的 `files[0]` 为 `workingDir` 并删除其余，源码自注会丢数据；其他启动项清空 `continues/`）；该步骤在 `loadContent` 前，属首屏关键路径。
 4. `loadContent → onLoadContent`：绑定窗口/焦点/沉浸式/布局/避让；连接 `meowTabsBunch_${id}`；**140ms** 后 `initWorkingDir()` → `onWant`；**300ms** 后窗口状态/焦点/避让监听、键盘、decor、导航指示器、背景/标题；首窗口另 **80ms** 读书签、**300ms** 初始化 historian/键盘/全局监听。延迟用于避开首屏。
 5. `Index`：`myWindowId = getLastWindowId()`，连接 `meowUiHost_${id}`；`render` 初始 false，`onAppear` 后 1ms 置 true；`onBackPress` → `goBackUni(BACK)`。
 
@@ -99,8 +97,8 @@ Index（唯一页面）
 
 | 范围 | Host | 创建 | 清理 |
 |---|---|---|---|
-| 全局（8） | `meowAppHost`、`meowManagedSettings`、`meowBookmarkStash`、`meowHistorian`、`meowKeyboardMan`、`meowBoardHolder`、`meowDawnloada`、`meowResources` | 首窗口 `earlyOnCreate`（`meowAppHost` 也可由 `getCreateMyApp()` 首次调用创建） | **进程存活期间不清理** |
-| 每窗口（6） | `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`、`meowLayout`、`meowTabsBunch` | 前四者 `earlyOnCreate`；`meowLayout`、`meowTabsBunch` 在 `onLoadContent` | `meowUiHost.reportWindowClose()` 中 `AppStorageV2.remove` 6 个 key |
+| 全局 | `meowAppHost`、`meowManagedSettings`、`meowBookmarkStash`、`meowHistorian`、`meowKeyboardMan`、`meowBoardHolder`、`meowDawnloada`、`meowResources` | 首窗口 `earlyOnCreate`（`meowAppHost` 也可由 `getCreateMyApp()` 首次调用创建） | **进程存活期间不清理** |
+| 每窗口 | `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`、`meowLayout`、`meowTabsBunch` | `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid` 在 `earlyOnCreate`；`meowLayout`、`meowTabsBunch` 在 `onLoadContent` | `meowUiHost.reportWindowClose()` 中 移除对应窗口级 host 的 key |
 
 - 全局键为类型名；窗口键为 `meowXxx_${windowId}`。新增 host：先分清共享/窗口级，创建处与 `reportWindowClose()` 成对登记；不要照抄“所有 host 都在 earlyOnCreate”。
 - `meowUiHost` 用懒 getter 缓存 `myDialog/myTabs/myLayout/myAvoid/myMisc`；窗口关闭后这些 key 被 remove，旧引用不应跨窗口复用。
@@ -113,7 +111,7 @@ Index（唯一页面）
 - 焦点：`windowFocusHistory` → `lastFocusedWindowId`；`requestDialogOnMostRecent`、通知/外链路由依赖它。
 - 2in1 直接强制 `freeWindow=true`；其他设备读 `window_pcmode_switch_status` + 监听。自由窗口 decor 高 52、底部 avoid 0。
 - 关闭清理：`onWindowStageWillDestroy` 按 `windowStage` 匹配 `myUi`，off 监听、清 windowIds、调用 async `reportWindowClose()`（未 await；AppStorage remove 在 `await removeDir` 之后）。窗口在 `onLoadContent` 前销毁可能找不到 `myUi` 而泄漏。
-- 返回键优先级：关最上层对话框 → 退全屏 → Web 后退（settings[10]/[11]）→ 地址栏失焦 → 更多面板 → 侧区自动收起 → 页内搜索 → 关当前标签/退出。全屏三态：`NONE / FULLSCREEN_WINDOWED / FULLSCREEN_FULL`；只有 NONE 渲染侧区/标题区；视频全屏进 `FULLSCREEN_FULL`。
+- 返回键优先级：关最上层对话框 → 退全屏 → Web 后退（settings[10]/[11]）→ 地址栏失焦 → 更多面板 → 侧区自动收起 → 页内搜索 → 关当前标签/退出。全屏状态：`NONE / FULLSCREEN_WINDOWED / FULLSCREEN_FULL`；只有 NONE 渲染侧区/标题区；视频全屏进 `FULLSCREEN_FULL`。
 
 **Want 与外部入口**
 
@@ -147,7 +145,7 @@ Index（唯一页面）
 
 **消息总线**
 
-- 全局 `crossAppMessageTunnel`（`globalMessage`）；局部 `localMessageTunnel`（`localMessage`）；14 种类型在 `scripts/messaging.ets`。
+- 全局 `crossAppMessageTunnel`（`globalMessage`）；局部 `localMessageTunnel`（`localMessage`）；消息类型在 `scripts/messaging.ets`。
 - 专用数据隧道：`meowAppHost.dataTunnelForTabs`、`dataTunnelForBookmarks`（跨窗口拖拽）。
 - **单槽“最新值”**：不清理、不入队、无 ack/重放；同 tick 连发可能只看到末值；未挂载组件收不到历史消息。不要把可靠数据放消息里。
 - 常见监听：Index、BookmarksColumn、MeowShortcuts、History/Panel、MeowZones、Settings General、ColorDemoBlock、WoofHomepage、WoofKeyShortcuts。
@@ -161,10 +159,10 @@ Index（唯一页面）
 
 ## 6. 页面、布局与视觉
 
-**Index 层次**（`pages/Index.ets`，802 行，根 `RelativeContainer`）
+**Index 层次**（`pages/Index.ets`，根 `RelativeContainer`）
 
-1. `MeowPlaceForDialogs`（无 UI，注册 40 controller + 监听 `lastRequest`）
-2. `MeowPlaceForKeyShortcuts`（隐藏 Row + 17 个 `Blank().keyboardShortcut`）
+1. `MeowPlaceForDialogs`（无 UI，注册 controller + 监听 `lastRequest`）
+2. `MeowPlaceForKeyShortcuts`（隐藏 Row + `Blank().keyboardShortcut`）
 3. 主框架 Stack：背景图 → `MeowShortcutsPanel` → `NodeContainer(currentNode)` → `MooProgress` → 窗口化全屏 `MeowOverlays`
 4. 侧区 Row：`MeowTabsVertical` + `MeowSidebar`（`visibility` 保留节点/动画）
 5. 标题/地址区 Scroll：横向标签、`MeowTitleBar`、地址栏（宽屏内嵌，窄屏独立行）、`MeowDestination`、`MeowSuggestions`、`morePanel`
@@ -189,14 +187,14 @@ Index（唯一页面）
 
 **主题与 effects**
 
-- 三色：`PRIMARY/SECONDARY/FONT`；普通模式读 settings[62–67]（light 62–64，dark 65–67）；`getColor()` 在 effects 下返回 `blur_background`/`background_tertiary` 等资源色，`FONT` 回落用户色。
+- 颜色：`PRIMARY/SECONDARY/FONT`；普通模式读 settings[62–67]（light 62–64，dark 65–67）；`getColor()` 在 effects 下返回 `blur_background`/`background_tertiary` 等资源色，`FONT` 回落用户色。
 - `useEffects()`（settings[7]）不只是皮肤，还参与圆角/边框/间距/高度/避让/按钮反相/菜单模糊；大量 `useEffects()` 是布局逻辑。
 - 节点必须挂 `.useEffect(useEffects(), EffectType.WINDOW_EFFECT)` 才呈现毛玻璃；换色与挂 effect 成对。背景图在 effects 下 `opacity(0.5)` + `grayscale(1)`。
 - 深色：`Configuration` → `myApp.dark`；`onConfigUpdate` 刷新窗口背景；Web `WebDarkMode.Auto` + 站点 `forceDarkAccess`。
 
 **设置 UI**
 
-- 不是 tab，而是 `Scroll > WaterFlow`（`dialogs/parts/WoofSettings/WoofSettings.ets`）：10 个固定分区 + Dev 的 Deveowlopers；窄窗单列、宽窗多列。
+- 不是 tab，而是 `Scroll > WaterFlow`（`dialogs/parts/WoofSettings/WoofSettings.ets`）：固定分区 + Dev 的 Deveowlopers；窄窗单列、宽窗多列。
 - 控件：`MooSwitch`、`MooSlider`（默认锁，需点锁图标）、`MooTabSegmentV2`、`MooCapsuleButton`、`MooStringArrayList`、`MooStringPairArrayList`、`UniContentCard`、`ColorDemoBlock`。
 - 跨窗口同步只有部分消息；分段控件 `initSelected` 是 `@Once`，导入/跨窗后可能不更新。只有动画/颜色重置，无“恢复全部设置”。
 
@@ -204,8 +202,8 @@ Index（唯一页面）
 
 - `UnifiedButtonsType` 是动作枚举；`MeowButton.myClickAction` 是分发器。槽位：76 控制区、77 地址栏聚焦、78 地址栏常驻、79 标题栏、80 更多面板、81 侧栏按钮（`[icon, type|url][]`）。
 - `ButtonsManager` 要求任一槽位保留 `SETTINGS`，否则拒绝；不校验重复。
-- 侧栏支持四个内建面板 + 任意 URL 自定义 Web；编辑态支持增删/排序/图标/URL。
-- 16 个快捷键在 `meowKeyboardMan`，持久化 settings[29]；默认绑定在构造器，设置默认为空；`MeowPlaceForKeyShortcuts` 用隐藏 `Blank().keyboardShortcut`。
+- 侧栏支持内建面板 + 任意 URL 自定义 Web；编辑态支持增删/排序/图标/URL。
+- 快捷键在 `meowKeyboardMan`，持久化 settings[29]；默认绑定在构造器，设置默认为空；`MeowPlaceForKeyShortcuts` 用隐藏 `Blank().keyboardShortcut`。
 
 **组件约定**
 
@@ -252,10 +250,11 @@ Index（唯一页面）
 **Web 能力概览**
 
 - UA：全局 app UA + 每 tab `lockedOverrideUA` > 域名规则 > Slim UA > 全局；`_ua` 持久化；QuickUA 可 `runJavaScript('navigator.userAgent')`。
+- UA-CH：ArkWeb 默认关闭；`ensureUserAgentClientHintsEnabled()` 在首个 controller attach 后启用（必须在 ArkWeb 引擎初始化后；放到 `applyUserAgentFromSettings()` 里太早，且会被缓存误判）；每个 controller 设置 UA 时调用 `applyUserAgentClientHints(controller, ua)` 写入真实 HarmonyOS `UserAgentMetadata`（OpenHarmony、Chromium+ArkWeb、ARM/64/Desktop、platformVersion 7.0.0、fullVersion/uaFullVersion=ArkWeb 7.0.0.117；`model` 所有形态都取 `deviceInfo.productModel`，ArkWeb 默认只在手机填）。覆盖主 tab、`MooSoloWeb`、锁定 override；`navigator.platform`/`vendor` 不在 UA-CH API 内（当前引擎报 Linux x86_64 / Google Inc.）。
 - Cookie/隐私：第三方 Cookie、ITP、Cookie 查看/清空、WebStorage 管理、缓存统计/清理。
 - 内容控制：按站点/全站 JS、图片、强制深色；AdBlock + 例外站 + EasyList。
 - **设置分层**：`AdsBlockManager.setAdsBlockRules()` 解析后的规则持久化（正常冷启动无需重设），域名例外列表不持久化；`enableAdsBlock`/ITP/下载委托是每个 Web 实例的运行时状态；`enableAdsBlock` 仅 release 包生效；自定义规则以 `replace=true` 应用（有意不使用内置规则）。
-- 权限：7 类（MIDI/视频/音频/传感器/SSL/定位/截屏）按域 `P/D/A` 策略；支持本次/永久允许或拒绝；MIDI 未申请系统权限。
+- 权限（MIDI/视频/音频/传感器/SSL/定位/截屏）按域 `P/D/A` 策略；支持本次/永久允许或拒绝；MIDI 未申请系统权限。
 - 认证：HTTP Basic Auth、客户端证书（系统选择）、UKey PIN（系统弹窗）。
 - JS 交互：alert/confirm/prompt、window.open、页内查找、右键菜单（链接/文本/图片预览、二维码、搜索、复制、访问、保存）；右键菜单受 settings[16] 控制，关闭时回退系统默认菜单。
 - 文件上传：由 ArkWeb 默认文件选择器兜底，无需自定义 `onShowFileSelector`；功能正常。
@@ -270,7 +269,7 @@ Index（唯一页面）
 
 | 路径 | 内容 / 负责 |
 |---|---|
-| `filesDir/settings.json.browsercatsettings.txt` | 90 key→string JSON，按键排序（`meowManagedSettings`） |
+| `filesDir/settings.json.browsercatsettings.txt` | key→string JSON，按键排序（`meowManagedSettings`） |
 | `filesDir/html_bookmarks.html` | Netscape HTML（书签 + TaskPool parser） |
 | `filesDir/history/history_YYYY_MM.txt` | UTC 月分块，每条 3 行 title/url/ms（`meowHistorian`） |
 | `filesDir/history-index/*.v2.{index,data}` | key/offset/count 文本 + Float64 时间戳（TaskPool） |
@@ -283,11 +282,10 @@ Index（唯一页面）
 
 **Settings 注册表**
 
-- 90 条，index 0 是哨兵 `...meow`。**加载按 key，运行按硬编码 index**：绝不能重排/插入/改 key；新增只能追加尾部。改 key 会让旧值静默回落默认并在下次保存覆盖。
+- index 0 是哨兵 `...meow`。**加载按 key，运行按硬编码 index**：绝不能重排/插入/改 key；新增只能追加尾部。改 key 会让旧值静默回落默认并在下次保存覆盖。
 - 类型：`STRING`/`NUMBER`/`BOOLEAN`/`STRING_ARRAY`（`\n` 分隔）/`STRING_ARRAY_PAIR`（两行一对）。数组/PAIR 编解码集中在 `settings/scripts/valueFormat.ets`（空串按空字段保留、PAIR 恒两列，读取时逐项 trim；元素必须是单行）。导入比较会先用同一 codec 把新值规范化成编码片段，再与当前 `valueToString()` 结果比较。`setByIndex` 只校验下标与标量类型；数组落到 default 仅告警后照写；无 NaN/范围/枚举校验。
-- 保存：`requestSaveToDisk` 防抖 → `saveHybridSafe`；`ready` 前拒绝。`applyPatches` 是唯一迁移，目前仅补全 settings[89] 到 7 位。
-- 区间：0 哨兵；1–9 外观/旧按钮；10–21 体验/返回/建议/右键；22–28 状态/continuation（27/28 遗留）；29 快捷键；30–40 主页/启动/追踪/动画（35–38 遗留）；41–46 UA/SE/主页快捷方式；47–51 单手；52–61 拦截器；62–67 颜色；68–75 存储/历史/下载/Debug；76–84 按钮/侧栏；85–89 Web。
-- 至少 10 项无有效读写：0、8、9、27、28、35–38、48；71、72 仅剩死 getter（合计约 12 项遗留/失效）。其中 72（`direct_download`，getter `isDownloadDirectSave()`）是 1.x 时代遗留，当前无 UI/调用，不作为已知问题。不要依赖。
+- 保存：`requestSaveToDisk` 防抖 → `saveHybridSafe`；`ready` 前拒绝。`applyPatches` 是唯一迁移入口。
+- 存在部分遗留、失效或只读的 settings（例如 `direct_download`），不要依赖；新增条目只能追加尾部，具体索引以当前注册表顺序为准。
 
 **其他数据层**
 
@@ -295,7 +293,7 @@ Index（唯一页面）
 - **历史**：UTC 月分块 3 行/条；token→timestamp 索引 + Float64；查询按最近 5 chunk 并发；空查询返整块逆序；TaskPool 建索引；无容量上限/无 incognito。索引文本由 `history/scripts/indexFormat.ets` 统一编解码（写入端每个三元组以换行终止；读取端兼容旧的无尾换行索引并校验完整性）；chunk 文件名由 `history/scripts/chunkNames.ets` 解析/生成，`init` 过滤非法文件并忽略不删，`initialized`/`busy` 在 `finally` 释放。
 - **下载**：`WebDownloadDelegate`；`onBeforeDownload` 一律 `DOWNLOAD_ASK`；确认后通过 `DocumentPickerMode.DOWNLOAD` 静默获取 `Download/包名/` 目录并 `item.start`（无用户选择/取消界面）；后台 `dataTransfer` 任务 + 实时通知；完成按 settings[73] 自动打开。列表只在内存，无恢复。
 - **猫抓板**：纯内存 `meowBoardHolder`；文本/超链接/图片；文本拆 URL；图片复制到 tempDir；重启丢失；`clearBoard` 只释放 PixelMap，不删临时文件。
-- **资源/备份**：背景图文件/图库选择；`exportSettings` 单 JSON；`exportEverything` 压缩整个 `filesDir`，`importEverything` 只覆盖 3 文件 + 6 目录；UI 提示可能需重启，代码不重载运行期 host。
+- **资源/备份**：背景图文件/图库选择；`exportSettings` 单 JSON；`exportEverything` 压缩整个 `filesDir`，`importEverything` 只覆盖预置的关键文件与目录；UI 提示可能需重启，代码不重载运行期 host。
 - **快捷键**：settings[29]，`CTRL SHIFT A` 形式；未知 modifier 忽略；`fromArray([])` 解绑；导入不重载内存绑定。
 
 **原子性与生命周期**
@@ -315,7 +313,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
  → 对话框 aboutToAppear() 读 lastRequest.param
 ```
 
-- 39 个 `@CustomDialog` 全部包 `WoofUniFrame`；`MeowPlaceForDialogs` 持有 40 个 controller（`WoofBookmarksDialog` 复用普通/选择模式）；`openDialogRequestType` 40 项与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 手工同步。
+- 所有 `@CustomDialog` 都包 `WoofUniFrame`；`MeowPlaceForDialogs` 持有 controller（`WoofBookmarksDialog` 复用普通/选择模式）；`openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 手工同步。
 - **单槽、无队列**：不满足条件时静默丢弃；`lastRequest` 不清空；Web 提示几乎都 `ignoreOpened=true`，并发可能覆盖。
 - `requestDialogOnMostRecent` 面向最新聚焦窗口（后台任务、错误提示、Zones）。
 - `MeowPlaceForDialogs` 在 `render=true` 后才挂载；冷启动早期请求有极小丢失窗口。
@@ -323,7 +321,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 - 标题栏无拖拽；`shortMode` 下隐藏标题栏（含 ×），无 confirm/cancel 的弹窗只能靠返回键/Esc/外部关闭。关闭由各 dialog 自己 `controller.close()`。
 - 返回：`goBackUni` 先用 `myDialog.isEmpty()` 判断并 `requestCloseTop()`；`closeAll()` 遍历 `openedDialogs` 时若 `close()` 同步触发 splice 可能跳过元素（待验证），批量关闭建议复制数组。
 - `lastRequest.param` 是 `string|number|boolean|object` 无类型；改参数形状要同步请求方、对话框、分发处。
-- 新增对话框必须改三处：枚举、`OPEN_DIALOG_REQUEST_TYPE_VALUES`、`MeowPlaceForDialogs`（controller 字段 + switch）；再加 `WoofUniFrame` 包装的 dialog/panel 与请求调用点。
+- 新增对话框必须同步：枚举、`OPEN_DIALOG_REQUEST_TYPE_VALUES`、`MeowPlaceForDialogs`（controller 字段 + switch）；再加 `WoofUniFrame` 包装的 dialog/panel 与请求调用点。
 
 ## 10. 约定、性能、质量
 
@@ -332,7 +330,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 **性能约定**
 
 - 动画统一 `animateToImmediately(defaultAnimation(), ...)`；不要裸 `animateTo()`。`defaultAnimation()` 读 settings[39/40] 并缓存。
-- 保留 356 处 `import lazy`，不要改 eager；新重模块可 lazy；避免让 constants/settings/uiHost 更 eager。
+- 保留既有 `import lazy`，不要改 eager；新重模块可 lazy；避免让 constants/settings/uiHost 更 eager。
 - 列表 `Repeat` + key + `virtualScroll()`；大文件/JSON/HTML/索引/解析放 TaskPool（`@Concurrent` + `@Sendable`）；二进制用 `fastbuffer`。
 - 防抖：设置 250/500ms、书签 500ms、历史/WebState 500ms、页面备份 1.5s；不要轻易改立即写盘。
 - 启动关键路径不加同步 I/O；共享数据加载已放在 80ms/300ms 延迟。
@@ -340,7 +338,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **日志/错误**
 
-- 优先 `meow(message, tag, level)`（`catsLogger.ets`）；旧代码仍有约 129 处 `console.*`，新增代码统一 `meow`。
+- 优先 `meow(message, tag, level)`（`catsLogger.ets`）；旧代码仍有 `console.*`，新增代码统一 `meow`。
 - 文件/系统 API 常返回 undefined/false/BusinessError；picker 取消、读盘失败、TaskPool 异常要显式处理，避免 unhandled rejection 或卡 loading。
 - 不要信任目录文件名、settings JSON 类型、数组长度；至少 `meow(..., ERROR)` 并给恢复路径。
 
@@ -360,7 +358,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 ## 11. 常见任务配方
 
-**新增设置**：① `defaultSettingsEntries.ets` 末尾追加（绝不动旧顺序）→ ② `components/settings.ets` 或 host `settings.ets` 加 getter，必要时 `constants.ets` 加枚举 → ③ `WoofSettings/parts/*` 接控件，标量用 `setByIndex`，数组改 `.value` + `requestSaveToDisk` → ④ 明确生效点并写 apply/跨窗口刷新 → ⑤ 考虑导入/重置/迁移；数组/PAIR 编解码统一走 `settings/scripts/valueFormat.ets` → ⑥ 更新 §8 区间说明。
+**新增设置**：① `defaultSettingsEntries.ets` 末尾追加（绝不动旧顺序）→ ② `components/settings.ets` 或 host `settings.ets` 加 getter，必要时 `constants.ets` 加枚举 → ③ `WoofSettings/parts/*` 接控件，标量用 `setByIndex`，数组改 `.value` + `requestSaveToDisk` → ④ 明确生效点并写 apply/跨窗口刷新 → ⑤ 考虑导入/重置/迁移；数组/PAIR 编解码统一走 `settings/scripts/valueFormat.ets` → ⑥ 确认 settings 索引/注册表约定。
 
 **新增对话框**：① `openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 加枚举 → ② `MeowPlaceForDialogs` 加 controller 字段 + switch case（lazy import）→ ③ 新建 `WoofXxx`（`@CustomDialog` 包 `WoofUniFrame`，内部 `@ComponentV2` Panel，`aboutToAppear` 读 `lastRequest.param`）→ ④ 调用 `requestDialog`/`requestDialogOnMostRecent` → ⑤ 处理取消/关闭兜底（Web handler 必须 cancel/deny）→ ⑥ 检查单槽、shortMode、返回键。
 
@@ -374,7 +372,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **排查入口**：启动 → `flows.ets`；首页白屏 → Index 条件/`currentTab.url`/`getUrlTitleFromController`；标签/睡眠 → `meowTabsBunch`/`meowTabInfo`；Web 设置 → attach/page 事件/`updateWebSettings`；弹窗 → manager/MeowPlaceForDialogs/goBackUni/WoofUniFrame；设置不生效 → parts/getter/apply/消息；数据 → settings/bookmark/history/storage；多窗口 → EntryAbilityStage/continues/zones/multiwindows。
 
-## 12. 已知问题与风险（截至 2026-12-19）
+## 12. 已知问题与风险
 
 > 尚未修复；改相关模块前先复现/确认，修后删条目。编号沿用首次整理时的编号，删除条目不重排。下列问题已做静态核对；标“待验证”的依赖运行时/真机。
 
@@ -385,6 +383,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 | 10 | **全量备份导入不闭环** | 只复制文件、不重载 host；UI 提示可能需重启，但重启前操作可能用旧内存覆盖导入；picker 的 `fileSuffixFilters` 无点，匹配性待真机验证。 |
 | 13 | **书签解析失败仍可保存覆盖** | 书签解析/导入路径对失败或异常 HTML 的判定不足，可能仍进入保存流程覆盖原文件。静态可证。 |
 | 17 | **历史旧标题清理未检查 deleteHistory 结果** | `meowTabInfo.tryPunchHistoryWebState`：新记录已保存成功，但 `deleteHistory()` 返回 false 时仍会修改内存中的旧标题并广播；仅影响旧重复标题清理（best-effort）。静态可证。 |
+| 18 | **自定义 UA 与 UA-CH 元数据不自洽** | 当前 UA-CH 统一报告真实 HarmonyOS 环境；`navigator.platform`/`vendor` 不在 UA-CH API 内（Web 组件的 `javaScriptOnDocumentStart`/`runJavaScriptOnDocumentStart` 可注入覆盖，但未接入）。issue #125 站点观测：默认 OpenHarmony/ArkWeb UA 的 YouTube 字幕正常、Cloudflare Standard Turnstile 失败；pure Windows/Linux Chrome UA 的 YouTube 字幕失败；Linux Chrome UA 追加 `ArkWeb/7.0.0.117` 后 YouTube 正常；当前 `Linux Chrome + ArkWeb` UA + 真实 UA-CH 同时通过 YouTube 与 Cloudflare。Cloudflare 的判断取决于 UA 字符串平台 token（`(PC; OpenHarmony 7.0)` 失败、`(X11; Linux x86_64)` 通过），两者 UA-CH 与 `navigator.platform`/`vendor` 相同。`navigator.platform`（Linux x86_64，ArkWeb legacy）与 UA-CH（OpenHarmony/arm/64）不一致，但两站均能通过；更严格的指纹站点可能检测。 |
 
 **架构风险/待真机验证**：多窗口身份依赖 `lastCreatedInstanceKey`/`windowIds` 末项/`lastFocusedWindowId`/`Index.getLastWindowId()`，并发建窗或页面恢复可能串窗；`onWant` 固定投递 `lastFocusedWindowId`（显式 `instanceKey` 指向非焦点窗口时可能错）。关闭清理 async 未 await，早于 `onLoadContent` 关闭可能泄漏 key；140/300ms 定时器未随关闭取消。跨窗口拖标签复用原窗口 `BuilderNode`/`WebviewController`。对话框单槽、冷启动 `meowTarget` 竞态、`closeAll()` 同步 splice 风险。effects 与布局强耦合；`MooSoloWeb` 能力不完整；`listenPowerSave` 未调用（死代码）。
 
@@ -392,4 +391,4 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **推荐阅读顺序**：`flows.ets` → `EntryAbilityStage`/`EntryAbility` → `meowAppHost`/`meowUiHost` → `pages/Index.ets`（先看 build 层次）→ `components/settings.ets`+`constants.ets` → `meowTabsBunch` → `meowTabInfo` → `WebNode.ets` → `defaultSettingsEntries`/`meowManagedSettings`/`meowSettingsEntry` → 书签/历史/下载 → `meowDialogManager`/`MeowPlaceForDialogs`/`WoofUniFrame` → 按需看 parts/dialogs 与 `utils/storage.ets`。
 
-**维护**：本文件是 onboarding 与协作入口；架构、生命周期、host 清单、settings 区间、dialog 数量、构建命令或已知问题变化时同步更新。保持简洁，细节链接源码；实际行为与本文不一致时以代码和可复现结果为准并修正文档。当前基线 2026-12-19；修复 §12 后请更新对应条目。
+**维护**：本文件是 onboarding 与协作入口；架构、生命周期、host 清单、settings 索引约定、构建命令或已知问题变化时同步更新。保持简洁，细节链接源码；实际行为与本文不一致时以代码和可复现结果为准并修正文档。修复 §12 后请更新对应条目。

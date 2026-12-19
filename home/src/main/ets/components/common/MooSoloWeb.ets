@@ -2,7 +2,8 @@ import lazy { webview } from '@kit.ArkWeb';
 import lazy { meow, meowLevel } from '../../catstypicalframework/utils/catsLogger';
 import lazy { getMyDawn } from '../../hosts/app/downloads/scripts/helper';
 import lazy { disableImages, disableJS, forceDark, viewableSchemes } from '../../hosts/app/tabs/scripts/helpers';
-import lazy { intelligentTrackingPrevention, useAdBlock } from '../../hosts/app/tabs/settings';
+import lazy { getCurrentAppUserAgent, intelligentTrackingPrevention, useAdBlock } from '../../hosts/app/tabs/settings';
+import lazy { applyUserAgentClientHints } from '../../hosts/app/tabs/scripts/userAgents';
 import lazy { openDialogRequestType } from '../../hosts/system/dialogs/classes/meowDialogManager';
 import lazy { requestDialog } from '../../hosts/system/dialogs/scripts/dialog';
 import { meowUiHost } from '../../hosts/system/windows/classes/meowUiHost';
@@ -70,6 +71,7 @@ export struct MooSoloWeb {
         this.updateUrl();
       })
       .onPageBegin(() => {
+        this.applyClientHints();
         this.updateUrl();
       })
       .onControllerAttached(() => {
@@ -81,6 +83,9 @@ export struct MooSoloWeb {
             meow(`this.controllerMeow.setCustomUserAgent(this.userAgent); Failed: ${e}`, 'MooSoloWeb][setUserAgent', meowLevel.ERROR);
           }
         }
+        // UA-CH metadata must be registered on every controller; this also covers controllers
+        // that rely on the app-level UA (userAgent is empty).
+        this.applyClientHints();
         // Ad blocker
         if (useAdBlock()) {
           try {
@@ -121,6 +126,14 @@ export struct MooSoloWeb {
         this.onWindowExit();
       })
       .borderRadius(this.radius);
+  }
+
+  /**
+   * Register UA-CH metadata for the UA this controller is actually using.
+   * Called on attach and on every page begin so that an app-level UA change is picked up.
+   */
+  applyClientHints() {
+    applyUserAgentClientHints(this.controllerMeow, this.userAgent || getCurrentAppUserAgent());
   }
 
   /**

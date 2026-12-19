@@ -21,6 +21,7 @@ import lazy { meowHistorian } from "../../../userdata/history/classes/meowHistor
 import lazy { meowHistoryEntry } from "../../../userdata/history/classes/meowHistoryEntry";
 import lazy { getMyDawn } from "../../downloads/scripts/helper";
 import lazy { disableImages, disableJS, forceDark, viewableSchemes } from "../scripts/helpers";
+import lazy { applyUserAgentClientHints } from "../scripts/userAgents";
 import lazy { getCurrentAppUserAgent, intelligentTrackingPrevention, recordNewHistoryFromSettings, useAdBlock, userAgent4Slim, userAgent4SlimEnabled, userAgentRuleList, userHomeUrl, userNewTabUrl } from "../settings";
 import lazy { TabNodeController } from "./WebNode";
 interface getZoomLevelResult {
@@ -522,6 +523,7 @@ export class meowTabInfo {
     try {
       this.controller?.setCustomUserAgent(ua);
       this.uaInTheory = ua;
+      applyUserAgentClientHints(this.controller, ua);
     } catch (e) {
       meow(`deSLIM Failed: ${e}`, 'updateSlimUA', meowLevel.ERROR);
     }
@@ -537,6 +539,7 @@ export class meowTabInfo {
     try {
       this.controller?.setCustomUserAgent(ua4s);
       this.uaInTheory = ua4s;
+      applyUserAgentClientHints(this.controller, ua4s);
     } catch (e) {
       meow(`enSLIM Error setting slim UA: ${e}`, 'updateSlimUA', meowLevel.ERROR);
     }
@@ -1015,6 +1018,7 @@ export class meowTabInfo {
     try {
       this.controller?.setCustomUserAgent(newUA);
       this.uaInTheory = newUA;
+      applyUserAgentClientHints(this.controller, newUA);
       this.saveWebState('WoofQuickUA');
       meow(`Override tab user agent to: ${newUA}`, 'meowTabInfo][overrideTabUA');
     } catch (e) {
@@ -1027,6 +1031,18 @@ export class meowTabInfo {
   onControllerAttached() {
     // Slim UA
     this.updateSlimOrHostUA();
+
+    // A locked override UA has the highest priority. updateSlimOrHostUA() skips it,
+    // so make sure a freshly attached controller (e.g. restored tab) gets both the UA and its metadata.
+    if (this.lockedOverrideUA != undefined) {
+      try {
+        this.controller?.setCustomUserAgent(this.lockedOverrideUA);
+        this.uaInTheory = this.lockedOverrideUA;
+        applyUserAgentClientHints(this.controller, this.lockedOverrideUA);
+      } catch (e) {
+        meow(`Failed to apply locked override UA on attach: ${e}`, 'meowTabInfo][onControllerAttached', meowLevel.ERROR);
+      }
+    }
 
     // Ad blocker
     if (useAdBlock()) {
