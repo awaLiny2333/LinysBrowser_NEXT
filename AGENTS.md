@@ -257,7 +257,7 @@ Index（唯一页面）
 - **设置分层**：`AdsBlockManager.setAdsBlockRules()` 解析后的规则持久化（正常冷启动无需重设），域名例外列表不持久化；`enableAdsBlock`/ITP/下载委托是每个 Web 实例的运行时状态；`enableAdsBlock` 仅 release 包生效；自定义规则以 `replace=true` 应用（有意不使用内置规则）。
 - 权限：7 类（MIDI/视频/音频/传感器/SSL/定位/截屏）按域 `P/D/A` 策略；支持本次/永久允许或拒绝；MIDI 未申请系统权限。
 - 认证：HTTP Basic Auth、客户端证书（系统选择）、UKey PIN（系统弹窗）。
-- JS 交互：alert/confirm/prompt、window.open、页内查找、右键菜单（链接/文本/图片预览、二维码、搜索、复制、访问、保存）。
+- JS 交互：alert/confirm/prompt、window.open、页内查找、右键菜单（链接/文本/图片预览、二维码、搜索、复制、访问、保存）；右键菜单受 settings[16] 控制，关闭时回退系统默认菜单。
 - 文件上传：由 ArkWeb 默认文件选择器兜底，无需自定义 `onShowFileSelector`；功能正常。
 - 媒体/下载：媒体播放、HTML5 全屏、下载委托、后台任务通知。
 - 工具：缩放（AIPageCommand + Ctrl +/-）、打印、MHT 归档、桌面快捷方式（favicon 三层回退）。
@@ -287,7 +287,7 @@ Index（唯一页面）
 - 类型：`STRING`/`NUMBER`/`BOOLEAN`/`STRING_ARRAY`（`\n` 分隔）/`STRING_ARRAY_PAIR`（两行一对）。数组/PAIR 编解码集中在 `settings/scripts/valueFormat.ets`（空串按空字段保留、PAIR 恒两列，读取时逐项 trim；元素必须是单行）。导入比较会先用同一 codec 把新值规范化成编码片段，再与当前 `valueToString()` 结果比较。`setByIndex` 只校验下标与标量类型；数组落到 default 仅告警后照写；无 NaN/范围/枚举校验。
 - 保存：`requestSaveToDisk` 防抖 → `saveHybridSafe`；`ready` 前拒绝。`applyPatches` 是唯一迁移，目前仅补全 settings[89] 到 7 位。
 - 区间：0 哨兵；1–9 外观/旧按钮；10–21 体验/返回/建议/右键；22–28 状态/continuation（27/28 遗留）；29 快捷键；30–40 主页/启动/追踪/动画（35–38 遗留）；41–46 UA/SE/主页快捷方式；47–51 单手；52–61 拦截器；62–67 颜色；68–75 存储/历史/下载/Debug；76–84 按钮/侧栏；85–89 Web。
-- 至少 10 项无有效读写：0、8、9、27、28、35–38、48；71、72 仅剩死 getter（合计约 12 项遗留/失效）。不要依赖。
+- 至少 10 项无有效读写：0、8、9、27、28、35–38、48；71、72 仅剩死 getter（合计约 12 项遗留/失效）。其中 72（`direct_download`，getter `isDownloadDirectSave()`）是 1.x 时代遗留，当前无 UI/调用，不作为已知问题。不要依赖。
 
 **其他数据层**
 
@@ -381,7 +381,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 | # | 问题 | 位置与说明 |
 |---|---|---|
 | 8 | **Settings 导入/损坏文件抛异常** | `meowManagedSettings.initFrom` 假设 string→string；JSON null、非 string 可能抛错；启动链 await 无捕获，可能不执行 `loadContent`；导入 UI 可能卡 `isExportingData`。静态可证。 |
-| 9 | **设置生效不一致 + 死开关** | AdBlock/ITP 仅在 controller attach 设置，已有 Web 不随切换/导入更新；主标签页 JS/图片/强制深色依赖 `updateWebSettings()`，通常下次加载/刷新生效（`MooSoloWeb` 实时计算）；`web_context_menu_enabled` 无调用；`direct_download` 无调用/UI。静态可证。 |
+| 9 | **设置生效不一致 + 死开关** | AdBlock/ITP 仅在 controller attach 设置，已有 Web 不随切换/导入更新；主标签页 JS/图片/强制深色依赖 `updateWebSettings()`，通常下次加载/刷新生效（`MooSoloWeb` 实时计算）。静态可证。 |
 | 10 | **全量备份导入不闭环** | 只复制文件、不重载 host；UI 提示可能需重启，但重启前操作可能用旧内存覆盖导入；picker 的 `fileSuffixFilters` 无点，匹配性待真机验证。 |
 | 13 | **书签解析失败仍可保存覆盖** | 书签解析/导入路径对失败或异常 HTML 的判定不足，可能仍进入保存流程覆盖原文件。静态可证。 |
 | 17 | **历史旧标题清理未检查 deleteHistory 结果** | `meowTabInfo.tryPunchHistoryWebState`：新记录已保存成功，但 `deleteHistory()` 返回 false 时仍会修改内存中的旧标题并广播；仅影响旧重复标题清理（best-effort）。静态可证。 |

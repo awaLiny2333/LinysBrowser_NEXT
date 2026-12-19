@@ -15,7 +15,7 @@ import lazy { oopsPreviewImage } from '../../../../components/parts/WebContextMe
 import lazy { oopsPreviewQrResults } from '../../../../components/parts/WebContextMenu/oopsPreviewQrResults';
 import lazy { defaultAnimation, getColor, getMySettings, isPreferRightHand, useEffects } from '../../../../components/settings';
 import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
-import lazy { contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
+import lazy { contextMenuEnabled, contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
 import { meowTabInfo } from './meowTabInfo';
 import { KeyCode } from '@kit.InputKit';
 import { common } from '@kit.AbilityKit';
@@ -167,6 +167,7 @@ struct MeowWeb {
         })
         .onContextMenuShow((event) => {
           if (!event) return false;
+          if (!contextMenuEnabled()) return false; // Fall back to the system default menu.
           if (this.pk.showMenu) return false; // You need to close the existing one first.
           // Data
           this.pk.contextMenuResult = event.result;
