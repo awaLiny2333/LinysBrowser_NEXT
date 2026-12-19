@@ -22,9 +22,12 @@ struct ButtonsManager {
 
   build() {
     WoofUniFrame({
-      controller: this.controller, myUi: this.myUi, shiftBackgroundColor: true,
+      controller: this.controller,
+      myUi: this.myUi,
+      shiftBackgroundColor: true,
       title: $r('app.string.Buttons'),
-      showConfirmButton: true, showCancelButton: true,
+      showConfirmButton: true,
+      showCancelButton: true,
       onConfirm: () => {
         this.confirm();
       },
@@ -63,7 +66,7 @@ struct ButtonsManager {
         }
         .alignItems(isPreferRightHand() ? HorizontalAlign.End : HorizontalAlign.Start)
         .width('100%')
-        .padding(standardSpacing);
+        .padding(standardSpacing + 1); // +1 to avoid blocking the border of slots (especially when effects is on).
       }
       .scrollable(ScrollDirection.Vertical)
       .edgeEffect(EdgeEffect.Spring);
