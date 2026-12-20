@@ -134,4 +134,6 @@ export let defaultSettingsEntries: meowSettingsEntry[] = [
   new meowSettingsEntry('zoom_control_access', meowSettingsEntryType.BOOLEAN, 'true'), // #87, allow ctrl + - mouse wheel zoom
   new meowSettingsEntry('slim_user_agent_enabled', meowSettingsEntryType.BOOLEAN, 'false'), // #88
   new meowSettingsEntry('web_permission_settings', meowSettingsEntryType.STRING_ARRAY_PAIR, 'example.com\nDAAPPAA'), // #89, [P]ermit / [D]eny / [A]sk, see enum WebPermissionOption. Order: MIDI, VIDEO, AUDIO, SENSOR, SSL ERROR, GEOLOCATION, SCREEN CAPTURE
+  // UA-CH strategy: 'default' (truthful), 'auto' (follow Chrome/Edge UA), 'off' (disable)
+  new meowSettingsEntry('user_agent_client_hints_strategy', meowSettingsEntryType.STRING, 'auto'), // #90
 ];

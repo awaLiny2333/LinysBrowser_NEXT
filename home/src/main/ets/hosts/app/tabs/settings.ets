@@ -106,6 +106,18 @@ export function userAgent4SlimEnabled() {
 }
 
 /**
+ * Get the UA-CH strategy.
+ * 'default' = truthful HarmonyOS metadata, 'auto' = follow Chrome/Edge UA, 'off' = disable UA-CH.
+ */
+export function userAgentClientHintsStrategy(): string {
+  const value = getMySettings().settingsData[90].value as string;
+  if (value == 'default' || value == 'auto' || value == 'off') {
+    return value;
+  }
+  return 'auto';
+}
+
+/**
  * Get the current user agent applied globally.
  * @returns The UA string, or an empty string if selected the default UA but webview.WebviewController.getDefaultUserAgent() returned nothing.
  */

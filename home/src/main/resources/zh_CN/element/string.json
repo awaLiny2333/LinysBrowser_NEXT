@@ -201,6 +201,22 @@
       "value": "为窄的窗口 / 手机使用特定 UA"
     },
     {
+      "name": "Settings_category_general_surf_uach_strategy",
+      "value": "UA-CH 策略"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_default",
+      "value": "默认"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_auto",
+      "value": "自动"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_off",
+      "value": "关闭"
+    },
+    {
       "name": "Settings_category_general_surf_searchEngine",
       "value": "搜索引擎"
     },

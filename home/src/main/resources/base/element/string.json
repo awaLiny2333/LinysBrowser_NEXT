@@ -201,6 +201,22 @@
       "value": "Specific UA for slim windows / phones"
     },
     {
+      "name": "Settings_category_general_surf_uach_strategy",
+      "value": "UA-CH strategy"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_default",
+      "value": "Default"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "Settings_category_general_surf_uach_strategy_off",
+      "value": "Off"
+    },
+    {
       "name": "Settings_category_general_surf_searchEngine",
       "value": "Search engines"
     },

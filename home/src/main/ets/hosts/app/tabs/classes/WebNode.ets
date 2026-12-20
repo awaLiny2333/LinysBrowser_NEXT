@@ -18,6 +18,7 @@ import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
 import { meowAppHost } from '../../../system/windows/classes/meowAppHost';
 import { meowAppMessageType } from '../../../system/windows/scripts/messaging';
 import lazy { contextMenuEnabled, contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
+import lazy { applyUserAgentClientHints } from '../scripts/userAgents';
 import { meowTabInfo } from './meowTabInfo';
 import { KeyCode } from '@kit.InputKit';
 import { common } from '@kit.AbilityKit';
@@ -34,13 +35,14 @@ struct MeowWeb {
   }
 
   /**
-   * Recompute the tab UA immediately when the global UA or a host rule changes, instead of
-   * waiting for the next onPageBegin (which can be too late for that navigation).
+   * Recompute the tab UA and refresh UA-CH metadata immediately when the global UA, a host rule,
+   * or the UA-CH strategy changes. This also covers tabs with a locked override.
    */
   @Monitor('myApp.crossAppMessageTunnel')
   receiveMessage() {
     if (this.myApp.crossAppMessageTunnel?.type == meowAppMessageType.SETTINGS_UA_REFRESH) {
       this.pk.updateSlimOrHostUA();
+      applyUserAgentClientHints(this.pk.controller);
     }
   }
 

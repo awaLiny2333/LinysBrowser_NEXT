@@ -1,10 +1,38 @@
 import { webview } from "@kit.ArkWeb";
 import lazy { deviceInfo } from "@kit.BasicServicesKit";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
-import lazy { getCurrentAppUserAgent } from "../settings";
+import lazy { getCurrentAppUserAgent, userAgentClientHintsStrategy } from "../settings";
 
-let userAgentClientHintsEnabled = false;
 let metadataLogged = false;
+
+const UACH_STRATEGY_AUTO = 'auto';
+const UACH_STRATEGY_OFF = 'off';
+
+// Linux UA strings do not carry a kernel version, and ArkWeb treats an empty platformVersion as
+// "use its default" (the OpenHarmony version), so use a plausible fixed Linux kernel version.
+const CHROMIUM_SPOOF_LINUX_PLATFORM_VERSION = '6.8.0';
+
+interface ExtraUaBrand {
+  brand: string;
+  version: string;
+  fullVersion: string;
+}
+
+interface ChromiumSpoofProfile {
+  platform: string;
+  platformVersion: string;
+  architecture: string;
+  bitness: string;
+  mobile: boolean;
+  formFactors: Array<webview.UserAgentFormFactor>;
+  model: string;
+  primaryBrand: string;
+  primaryBrandVersion: string;
+  primaryUaFullVersion: string;
+  chromiumUaFullVersion: string;
+  includeArkWeb: boolean;
+  extraBrands: Array<ExtraUaBrand>;
+}
 
 /**
  * Apply user agent from settings.
@@ -19,22 +47,30 @@ export function applyUserAgentFromSettings() {
 }
 
 /**
- * User-Agent Client Hints are disabled by default in ArkWeb.
- * This is a process-wide switch, so it is safe (and intentional) to call it for every controller.
+ * Synchronize the process-wide UA-CH switch with the selected strategy.
+ *
+ * This is a static, process-wide switch. It must be called only after the ArkWeb engine is
+ * initialized (controller attach or a settings change), and it applies to every controller.
  */
-function ensureUserAgentClientHintsEnabled(): void {
-  if (userAgentClientHintsEnabled) {
-    return;
-  }
+function syncUserAgentClientHintsEnabled(enabled: boolean): void {
   try {
-    if (!webview.WebviewController.getUserAgentClientHintsEnabled()) {
-      webview.WebviewController.setUserAgentClientHintsEnabled(true);
+    if (webview.WebviewController.getUserAgentClientHintsEnabled() != enabled) {
+      webview.WebviewController.setUserAgentClientHintsEnabled(enabled);
+      meow(enabled ? 'User-Agent Client Hints enabled.' : 'User-Agent Client Hints disabled.',
+        'syncUserAgentClientHintsEnabled', meowLevel.INFO);
     }
-    userAgentClientHintsEnabled = true;
-    meow('User-Agent Client Hints enabled.', 'ensureUserAgentClientHintsEnabled', meowLevel.INFO);
   } catch (e) {
-    meow(`Failed to enable User-Agent Client Hints: ${e}`, 'ensureUserAgentClientHintsEnabled', meowLevel.ERROR);
+    meow(`Failed to ${enabled ? 'enable' : 'disable'} User-Agent Client Hints: ${e}`,
+      'syncUserAgentClientHintsEnabled', meowLevel.ERROR);
   }
+}
+
+/**
+ * Apply the selected UA-CH strategy immediately. The settings UI calls this on change.
+ */
+export function applyUserAgentClientHintsStrategy(): void {
+  const strategy = userAgentClientHintsStrategy();
+  syncUserAgentClientHintsEnabled(strategy != UACH_STRATEGY_OFF);
 }
 
 /**
@@ -114,6 +150,66 @@ function brandsToString(brands: Array<webview.UserAgentBrandVersion>): string {
   return result;
 }
 
+function majorVersionOf(version: string): string {
+  if (!version) {
+    return '';
+  }
+  const dot = version.indexOf('.');
+  return dot >= 0 ? version.substring(0, dot) : version;
+}
+
+function normalizeVersion(version: string, segments: number): string {
+  if (!version) {
+    return '';
+  }
+  const parts = version.trim().split('.');
+  let result = '';
+  for (let i = 0; i < segments; i++) {
+    if (i > 0) {
+      result += '.';
+    }
+    result += i < parts.length ? parts[i] : '0';
+  }
+  return result;
+}
+
+function normalizeFullVersion(version: string): string {
+  return normalizeVersion(version, 4);
+}
+
+function normalizePlatformVersion(version: string): string {
+  return normalizeVersion(version, 3);
+}
+
+function createBrandWithVersion(brand: string, version: string, fullVersion: string): webview.UserAgentBrandVersion {
+  const result = new webview.UserAgentBrandVersion();
+  result.setBrand(brand);
+  result.setMajorVersion(version);
+  result.setFullVersion(fullVersion);
+  return result;
+}
+
+function createBrand(brand: string, fullVersion: string): webview.UserAgentBrandVersion {
+  return createBrandWithVersion(brand, majorVersionOf(fullVersion), fullVersion);
+}
+
+function copyBrand(brand: webview.UserAgentBrandVersion): webview.UserAgentBrandVersion {
+  const result = new webview.UserAgentBrandVersion();
+  result.setBrand(brand.getBrand());
+  result.setMajorVersion(brand.getMajorVersion());
+  result.setFullVersion(brand.getFullVersion());
+  return result;
+}
+
+function findBrand(brands: Array<webview.UserAgentBrandVersion>, brandName: string): webview.UserAgentBrandVersion | undefined {
+  for (let i = 0; i < brands.length; i++) {
+    if (brands[i].getBrand() == brandName) {
+      return copyBrand(brands[i]);
+    }
+  }
+  return undefined;
+}
+
 /**
  * Copy a metadata object so that the defaults returned by the framework are never mutated in place.
  * Empty values in a UserAgentMetadata mean "use the ArkWeb default", so every field we know is copied explicitly.
@@ -124,11 +220,7 @@ function copyMetadata(source: webview.UserAgentMetadata): webview.UserAgentMetad
   const sourceBrands = source.getBrandVersionList();
   const brands: Array<webview.UserAgentBrandVersion> = [];
   for (let i = 0; i < sourceBrands.length; i++) {
-    const brand = new webview.UserAgentBrandVersion();
-    brand.setBrand(sourceBrands[i].getBrand());
-    brand.setMajorVersion(sourceBrands[i].getMajorVersion());
-    brand.setFullVersion(sourceBrands[i].getFullVersion());
-    brands.push(brand);
+    brands.push(copyBrand(sourceBrands[i]));
   }
   result.setBrandVersionList(brands);
   result.setArchitecture(source.getArchitecture());
@@ -145,22 +237,281 @@ function copyMetadata(source: webview.UserAgentMetadata): webview.UserAgentMetad
 }
 
 /**
- * Build the metadata for our real HarmonyOS environment.
+ * Derive a UA-CH profile from the effective UA.
  *
- * ArkWeb's default metadata already contains the Chromium/ArkWeb brands, OpenHarmony platform,
- * OpenHarmony platform version, device form factor and mobile flag. We make the architecture/bitness
- * explicit from the ABI of the running process, fill the top-level full version from the ArkWeb brand,
- * and fill the product model on every form factor (ArkWeb itself leaves model empty on PC/2in1/tablet).
+ * Chrome, Edge, Opera, Opera GX, Samsung Browser, Yandex Browser and Vivaldi are adapted when their
+ * UA has the corresponding token; Android WebView is adapted from its wv token plus Chrome version. OpenHarmony is adapted as the platform: the default OpenHarmony
+ * UA uses Chromium+ArkWeb brands, while a HuaweiBrowser UA uses Chromium+HuaweiBrowser brands.
+ * Firefox and UAs without a recognized token keep the truthful HarmonyOS metadata. Chrome-lookalike
+ * browsers without a unique UA token (Brave, Arc, etc.) are treated as Google Chrome.
  *
- * This function does not inspect the UA string; every controller reports the same real environment.
+ * UA strings are reduced, so fields not represented in the UA use conservative defaults: Linux has
+ * no kernel version in the UA, Windows uses the NT version, and Android/macOS use the version in
+ * the UA.
  */
-function buildHarmonyMetadata(controller: webview.WebviewController, ua: string): webview.UserAgentMetadata {
-  const defaultUA = webview.WebviewController.getDefaultUserAgent();
-  const templateUA = defaultUA ? defaultUA : ua;
-  const source = controller.getUserAgentMetadata(templateUA);
-  const metadata = copyMetadata(source);
+function deriveChromiumProfile(ua: string): ChromiumSpoofProfile | undefined {
+  if (/Firefox\/|FxiOS\//i.test(ua) || /SMART-TV|Tizen/i.test(ua)) {
+    return undefined;
+  }
 
-  // Real OS identity of this device.
+  const openHarmony = /OpenHarmony/i.test(ua);
+  const androidWebView = /;\s*wv\)/i.test(ua);
+  const huawei = /HuaweiBrowser\/([\d.]+)/i.exec(ua);
+  const edge = /EdgA?\/([\d.]+)/i.exec(ua);
+  const operaGx = /OPRGX\/([\d.]+)/i.exec(ua);
+  const opera = /OPR\/([\d.]+)/i.exec(ua);
+  const samsung = /SamsungBrowser\/([\d.]+)/i.exec(ua);
+  let yandex = /YaBrowser\/([\d.]+)/i.exec(ua);
+  if (!yandex) {
+    yandex = /Yandex\/([\d.]+)/i.exec(ua);
+  }
+  const vivaldi = /Vivaldi\/([\d.]+)/i.exec(ua);
+  const chrome = /Chrome\/([\d.]+)/i.exec(ua);
+  if (!edge && !operaGx && !opera && !samsung && !yandex && !vivaldi && !huawei && !chrome) {
+    return undefined;
+  }
+
+  let primaryBrand = '';
+  let primaryBrandVersion = '';
+  let primaryUaFullVersion = '';
+  const extraBrands: Array<ExtraUaBrand> = [];
+  if (edge) {
+    primaryBrand = 'Microsoft Edge';
+    primaryUaFullVersion = normalizeFullVersion(edge[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (operaGx) {
+    primaryBrand = 'Opera GX';
+    primaryUaFullVersion = normalizeFullVersion(operaGx[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (opera) {
+    primaryBrand = 'Opera';
+    primaryUaFullVersion = normalizeFullVersion(opera[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (samsung) {
+    primaryUaFullVersion = normalizeFullVersion(samsung[1]);
+    primaryBrandVersion = normalizeVersion(samsung[1], 2);
+    const samsungMajor = parseInt(majorVersionOf(primaryUaFullVersion), 10);
+    // Samsung rebranded Samsung Internet to Samsung Browser around Windows 30 / Android 31.
+    const samsungCurrent = /Windows NT/i.test(ua) ? samsungMajor >= 30 : samsungMajor >= 31;
+    primaryBrand = samsungCurrent ? 'Samsung Browser' : 'Samsung Internet';
+  } else if (yandex) {
+    primaryBrand = 'YaBrowser';
+    primaryUaFullVersion = normalizeFullVersion(yandex[1]);
+    primaryBrandVersion = normalizeVersion(yandex[1], 2);
+    const yandexBrand: ExtraUaBrand = {
+      brand: 'Yandex',
+      version: primaryBrandVersion,
+      fullVersion: primaryUaFullVersion
+    };
+    extraBrands.push(yandexBrand);
+  } else if (vivaldi) {
+    primaryBrand = 'Vivaldi';
+    primaryUaFullVersion = normalizeFullVersion(vivaldi[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (huawei) {
+    primaryBrand = 'HuaweiBrowser';
+    primaryUaFullVersion = normalizeFullVersion(huawei[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (androidWebView && chrome) {
+    // Android WebView reports its own brand; its version follows the WebView/Chromium version.
+    primaryBrand = 'Android WebView';
+    primaryUaFullVersion = normalizeFullVersion(chrome[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (openHarmony) {
+    const arkWeb = /ArkWeb\/([\d.]+)/i.exec(ua);
+    if (!arkWeb) {
+      return undefined;
+    }
+    primaryBrand = 'ArkWeb';
+    primaryUaFullVersion = normalizeFullVersion(arkWeb[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else if (chrome) {
+    primaryBrand = 'Google Chrome';
+    primaryUaFullVersion = normalizeFullVersion(chrome[1]);
+    primaryBrandVersion = majorVersionOf(primaryUaFullVersion);
+  } else {
+    return undefined;
+  }
+
+  let chromiumUaFullVersion = '';
+  if (chrome) {
+    chromiumUaFullVersion = normalizeFullVersion(chrome[1]);
+  } else if (edge) {
+    chromiumUaFullVersion = normalizeFullVersion(edge[1]);
+  }
+
+  let platform = '';
+  let platformVersion = '';
+  let architecture = '';
+  let bitness = '';
+  let mobile = false;
+  let formFactors: Array<webview.UserAgentFormFactor> = [webview.UserAgentFormFactor.DESKTOP];
+  let model = '';
+
+  if (openHarmony) {
+    platform = 'OpenHarmony';
+    const openHarmonyVersion = /OpenHarmony\s+([\d.]+)/i.exec(ua);
+    platformVersion = normalizePlatformVersion(openHarmonyVersion ? openHarmonyVersion[1] : '');
+    const deviceToken = /Mozilla\/5\.0 \(([^;)]+)/i.exec(ua);
+    const device = deviceToken ? deviceToken[1].trim().toLowerCase() : '';
+    if (device == 'phone' || device == 'mobile') {
+      mobile = true;
+      formFactors = [webview.UserAgentFormFactor.MOBILE];
+    } else if (device == 'tablet') {
+      mobile = false;
+      formFactors = [webview.UserAgentFormFactor.TABLET];
+    } else {
+      mobile = false;
+      formFactors = [webview.UserAgentFormFactor.DESKTOP];
+    }
+    const abi = primaryAbi();
+    architecture = architectureOfAbi(abi);
+    bitness = bitnessOfAbi(abi);
+    try {
+      model = deviceInfo.productModel;
+    } catch (e) {
+      model = '';
+    }
+  } else if (/Android/i.test(ua)) {
+    platform = 'Android';
+    const androidVersion = /Android\s+([\d.]+)/i.exec(ua);
+    platformVersion = normalizePlatformVersion(androidVersion ? androidVersion[1] : '');
+    mobile = /\bMobile\b/i.test(ua);
+    formFactors = [mobile ? webview.UserAgentFormFactor.MOBILE : webview.UserAgentFormFactor.TABLET];
+    const androidModel = /Android\s+[^;]+;\s*([^;()]+?)\s+Build\//i.exec(ua);
+    if (androidModel) {
+      model = androidModel[1].trim();
+    }
+    const abi = primaryAbi();
+    architecture = architectureOfAbi(abi);
+    bitness = bitnessOfAbi(abi);
+  } else if (/Windows NT/i.test(ua)) {
+    platform = 'Windows';
+    const windowsVersion = /Windows NT\s+([\d.]+)/i.exec(ua);
+    platformVersion = normalizePlatformVersion(windowsVersion ? windowsVersion[1] : '');
+    architecture = 'x86';
+    bitness = /Win64|WOW64|x64|x86_64/i.test(ua) ? '64' : '32';
+  } else if (/Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua)) {
+    platform = 'macOS';
+    const macVersion = /Mac OS X\s+([\d._]+)/i.exec(ua);
+    platformVersion = normalizePlatformVersion(macVersion ? macVersion[1].replaceAll('_', '.') : '');
+    // Reduced macOS UA strings always say "Intel Mac OS X", but UA-CH architecture is
+    // independent of the UA string and Apple Silicon reports arm/64. Follow the real ABI here.
+    const abi = primaryAbi();
+    architecture = architectureOfAbi(abi);
+    bitness = bitnessOfAbi(abi);
+    if (!architecture) {
+      architecture = 'x86';
+      bitness = '64';
+    }
+  } else if (/Linux/i.test(ua)) {
+    platform = 'Linux';
+    platformVersion = CHROMIUM_SPOOF_LINUX_PLATFORM_VERSION;
+    if (/aarch64|arm64/i.test(ua)) {
+      architecture = 'arm';
+      bitness = '64';
+    } else if (/x86_64|x64/i.test(ua)) {
+      architecture = 'x86';
+      bitness = '64';
+    } else if (/i[3-6]86/i.test(ua)) {
+      architecture = 'x86';
+      bitness = '32';
+    } else {
+      architecture = 'x86';
+      bitness = '64';
+    }
+  } else {
+    return undefined;
+  }
+
+  if (!platformVersion) {
+    return undefined;
+  }
+
+  return {
+    platform: platform,
+    platformVersion: platformVersion,
+    architecture: architecture,
+    bitness: bitness,
+    mobile: mobile,
+    formFactors: formFactors,
+    model: model,
+    primaryBrand: primaryBrand,
+    primaryBrandVersion: primaryBrandVersion,
+    primaryUaFullVersion: primaryUaFullVersion,
+    chromiumUaFullVersion: chromiumUaFullVersion,
+    includeArkWeb: !openHarmony && !androidWebView && !huawei && !samsung && !operaGx && !opera && !yandex && !vivaldi && /ArkWeb\//i.test(ua),
+    extraBrands: extraBrands
+  };
+}
+
+function applyChromiumProfile(metadata: webview.UserAgentMetadata, profile: ChromiumSpoofProfile, source: webview.UserAgentMetadata): void {
+  metadata.setPlatform(profile.platform);
+  metadata.setPlatformVersion(profile.platformVersion);
+  if (profile.architecture) {
+    metadata.setArchitecture(profile.architecture);
+  }
+  if (profile.bitness) {
+    metadata.setBitness(profile.bitness);
+  }
+  metadata.setMobile(profile.mobile);
+  metadata.setFormFactors(profile.formFactors.slice());
+  if (profile.model) {
+    metadata.setModel(profile.model);
+  }
+  metadata.setWow64(false);
+
+  const sourceBrands = source.getBrandVersionList();
+  const sourceChromiumFullVersion = fullVersionOfBrand(sourceBrands, 'Chromium');
+  let chromiumFullVersion = profile.chromiumUaFullVersion;
+  if (sourceChromiumFullVersion && majorVersionOf(sourceChromiumFullVersion) == majorVersionOf(chromiumFullVersion)) {
+    chromiumFullVersion = sourceChromiumFullVersion;
+  }
+  let primaryFullVersion = profile.primaryUaFullVersion;
+  if (profile.primaryBrand == 'Google Chrome') {
+    primaryFullVersion = chromiumFullVersion;
+  }
+
+  const brands: Array<webview.UserAgentBrandVersion> = [];
+  if (chromiumFullVersion) {
+    brands.push(createBrand('Chromium', chromiumFullVersion));
+  }
+  if (profile.primaryBrand && profile.primaryBrand != 'Chromium') {
+    let primaryBrandObject: webview.UserAgentBrandVersion | undefined = undefined;
+    if (profile.primaryBrand == 'ArkWeb') {
+      primaryBrandObject = findBrand(sourceBrands, 'ArkWeb');
+      if (primaryBrandObject) {
+        primaryFullVersion = primaryBrandObject.getFullVersion();
+      }
+    }
+    if (!primaryBrandObject) {
+      const version = profile.primaryBrandVersion ? profile.primaryBrandVersion : majorVersionOf(primaryFullVersion);
+      primaryBrandObject = createBrandWithVersion(profile.primaryBrand, version, primaryFullVersion);
+    }
+    brands.push(primaryBrandObject);
+  }
+  for (let i = 0; i < profile.extraBrands.length; i++) {
+    const extraBrand = profile.extraBrands[i];
+    brands.push(createBrandWithVersion(extraBrand.brand, extraBrand.version, extraBrand.fullVersion));
+  }
+  if (profile.includeArkWeb && profile.primaryBrand != 'ArkWeb') {
+    const arkWebBrand = findBrand(sourceBrands, 'ArkWeb');
+    if (arkWebBrand) {
+      brands.push(arkWebBrand);
+    }
+  }
+  if (brands.length > 0) {
+    metadata.setBrandVersionList(brands);
+  }
+  if (primaryFullVersion) {
+    metadata.setFullVersion(primaryFullVersion);
+  }
+}
+
+/**
+ * Truthful HarmonyOS metadata for non-adapted UAs.
+ */
+function applyHarmonyProfile(metadata: webview.UserAgentMetadata, source: webview.UserAgentMetadata): void {
   metadata.setPlatform('OpenHarmony');
 
   const abi = primaryAbi();
@@ -190,6 +541,20 @@ function buildHarmonyMetadata(controller: webview.WebviewController, ua: string)
     if (arkWebFullVersion) {
       metadata.setFullVersion(arkWebFullVersion);
     }
+  }
+}
+
+function buildUserAgentMetadata(controller: webview.WebviewController, ua: string, autoMode: boolean): webview.UserAgentMetadata {
+  const defaultUA = webview.WebviewController.getDefaultUserAgent();
+  const templateUA = defaultUA ? defaultUA : ua;
+  const source = controller.getUserAgentMetadata(templateUA);
+  const metadata = copyMetadata(source);
+
+  const profile = autoMode ? deriveChromiumProfile(ua) : undefined;
+  if (profile) {
+    applyChromiumProfile(metadata, profile, source);
+  } else {
+    applyHarmonyProfile(metadata, source);
   }
 
   return metadata;
@@ -237,12 +602,16 @@ export function applyUserAgentClientHints(controller: webview.WebviewController 
   }
   let ua = '';
   try {
-    ensureUserAgentClientHintsEnabled();
+    const strategy = userAgentClientHintsStrategy();
+    syncUserAgentClientHintsEnabled(strategy != UACH_STRATEGY_OFF);
+    if (strategy == UACH_STRATEGY_OFF) {
+      return;
+    }
     ua = effectiveUserAgent(controller);
     if (!ua) {
       return;
     }
-    const metadata = buildHarmonyMetadata(controller, ua);
+    const metadata = buildUserAgentMetadata(controller, ua, strategy == UACH_STRATEGY_AUTO);
     controller.setUserAgentMetadata(ua, metadata);
 
     if (!metadataLogged) {

@@ -1,13 +1,15 @@
+import { SegmentButtonV2Items } from '@kit.ArkUI';
 import { MooCapsuleButton } from '../../../../components/common/MooCapsuleButton';
 import { MooStringPairArrayList } from '../../../../components/common/MooStringPairArrayList';
+import { MooTabSegmentV2 } from '../../../../components/common/MooTabSegmentV2';
 import { MooSwitch } from '../../../../components/common/MooSwitch';
 import { MooTextInputV2 } from '../../../../components/common/MooTextInputV2';
 import { MooTextModifier } from '../../../../components/common/MooTextModifier';
 import { UniContentCard } from '../../../../components/common/UniContentCard';
 import { mooTextType, standardSpacing } from '../../../../components/constants';
 import { defaultAnimation, getMySettings } from '../../../../components/settings';
-import { applyUserAgentFromSettings } from '../../../../hosts/app/tabs/scripts/userAgents';
-import { getCurrentAppUserAgent, searchEngineList, searchEngineSelected, userAgent4Slim, userAgentList, userAgentRuleList, userAgentSelected, userHomeUrl, userNewTabUrl } from '../../../../hosts/app/tabs/settings';
+import { applyUserAgentClientHintsStrategy, applyUserAgentFromSettings } from '../../../../hosts/app/tabs/scripts/userAgents';
+import { getCurrentAppUserAgent, searchEngineList, searchEngineSelected, userAgent4Slim, userAgentClientHintsStrategy, userAgentList, userAgentRuleList, userAgentSelected, userHomeUrl, userNewTabUrl } from '../../../../hosts/app/tabs/settings';
 import { openDialogRequestType } from '../../../../hosts/system/dialogs/classes/meowDialogManager';
 import { requestDialog } from '../../../../hosts/system/dialogs/scripts/dialog';
 import { meowAppHost } from '../../../../hosts/system/windows/classes/meowAppHost';
@@ -123,6 +125,27 @@ struct SettingsGeneral {
           .opacity(this.mySettings.settingsData[88].value ? 1 : 0.5)
           .animation(defaultAnimation());
 
+        Text($r('app.string.Settings_category_general_surf_uach_strategy')).attributeModifier(new MooTextModifier());
+        MooTabSegmentV2({
+          initSelected: this.uaChStrategyIndex(),
+          items: new SegmentButtonV2Items([
+            { text: $r('app.string.Settings_category_general_surf_uach_strategy_default') },
+            { text: $r('app.string.Settings_category_general_surf_uach_strategy_auto') },
+            { text: $r('app.string.Settings_category_general_surf_uach_strategy_off') }
+          ]),
+          onSelected: (index) => {
+            let strategy = 'auto';
+            if (index == 0) {
+              strategy = 'default';
+            } else if (index == 2) {
+              strategy = 'off';
+            }
+            this.mySettings.setByIndex(90, strategy);
+            applyUserAgentClientHintsStrategy();
+            globalMessage(meowAppMessageType.SETTINGS_UA_REFRESH, this.selectedIndexUA);
+          }
+        });
+
         Text($r('app.string.Settings_category_general_surf_searchEngine')).attributeModifier(new MooTextModifier());
         MooStringPairArrayList({
           defaultItem: ['Bing', defaultSearchEngine()],
@@ -181,6 +204,12 @@ struct SettingsGeneral {
         });
       };
     };
+  }
+
+  uaChStrategyIndex(): number {
+    const strategies = ['default', 'auto', 'off'];
+    const index = strategies.indexOf(userAgentClientHintsStrategy());
+    return index >= 0 ? index : 1;
   }
 
   getUAs() {
