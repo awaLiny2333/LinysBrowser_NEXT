@@ -47,7 +47,7 @@ struct WoofDarkDialog {
           .margin({ bottom: MooTabSegmentV2Height + standardSpacing });
 
         MooTabSegmentV2({
-          initSelected: forceWebDarkMode() ? 1 : 0,
+          selectedIndex: forceWebDarkMode() ? 1 : 0,
           items: new SegmentButtonV2Items([{ text: $r('app.string.General_disabled') }, { text: $r('app.string.General_pardonListed') }]),
           onSelected: (index) => {
             // 'top' | 'bottom'

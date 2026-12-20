@@ -456,6 +456,8 @@ function applyChromiumProfile(metadata: webview.UserAgentMetadata, profile: Chro
   }
   metadata.setMobile(profile.mobile);
   metadata.setFormFactors(profile.formFactors.slice());
+  // Profiles without a UA-derived model (Windows/Linux/macOS browser UAs) leave ArkWeb's default
+  // model untouched by product decision. On phones that default is the real product model.
   if (profile.model) {
     metadata.setModel(profile.model);
   }

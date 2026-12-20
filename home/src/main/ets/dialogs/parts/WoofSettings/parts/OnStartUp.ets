@@ -19,7 +19,7 @@ struct SettingsOnStartUp {
       UniContentCard({ title: $r('app.string.Settings_category_onStartUp'), icon: $r('sys.symbol.flag_checkered') }) {
         Text($r('app.string.Settings_category_onStartUp_page')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.selectedOptionFromSettings(),
+          selectedIndex: this.selectedOptionFromSettings(),
           items: new SegmentButtonV2Items([
             { text: $r('app.string.Settings_category_onStartUp_page_newTab') },
             { text: $r('app.string.Settings_category_onStartUp_page_home') },

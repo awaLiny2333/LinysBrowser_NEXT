@@ -62,7 +62,7 @@ struct SettingsAppearance {
         });
         Text($r('app.string.Settings_category_appearance_layout_titleBarPosition')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.selectedTitleBarPositionFromSettings(),
+          selectedIndex: this.selectedTitleBarPositionFromSettings(),
           items: new SegmentButtonV2Items([{ text: '↑' }, { text: '↓' }]),
           onSelected: (index) => {
             // 'top' | 'bottom'
@@ -80,7 +80,7 @@ struct SettingsAppearance {
         });
         Text($r('app.string.Settings_category_appearance_layout_tabsStyle_wide')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.selectedTabsStyleWideFromSettings(),
+          selectedIndex: this.selectedTabsStyleWideFromSettings(),
           items: new SegmentButtonV2Items([{ text: '󰕥' }, { text: '󰕦' }]),
           onSelected: (index) => {
             // 'vertical' | 'horizontal'
@@ -98,7 +98,7 @@ struct SettingsAppearance {
         });
         Text($r('app.string.Settings_category_appearance_layout_tabsStyle_slim')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.selectedTabsStyleSlimFromSettings(),
+          selectedIndex: this.selectedTabsStyleSlimFromSettings(),
           items: new SegmentButtonV2Items([{ text: '󰕥' }, { text: '󰕦' }]),
           onSelected: (index) => {
             // 'vertical' | 'horizontal'
@@ -159,7 +159,7 @@ struct SettingsAppearance {
         });
         Text($r('app.string.Settings_category_appearance_windows_windowTitlePosition')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.selectedWindowTitlePositionFromSettings(),
+          selectedIndex: this.selectedWindowTitlePositionFromSettings(),
           items: new SegmentButtonV2Items([{ text: '←' }, { text: '󰁨' }, { text: '→' }, { text: '󰁱' }]),
           onSelected: (index) => {
             // 'left' | 'center' | 'right' | 'address'

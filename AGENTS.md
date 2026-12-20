@@ -128,7 +128,7 @@ Index（唯一页面）
 - Host、对话框请求、消息对象 `@ObservedV2`；UI 读取的字段加 `@Trace`（路径/定时器/句柄/缓存不用）。新增字段忘 `@Trace` 是最常见的“不刷新”来源。
 - 组件 `@ComponentV2`：`@Local`、`@Param`、`@Once`、`@Event`、`@BuilderParam`、`@Monitor`、`@Computed`。
 - 在 `build()` 中读到 `@Trace` 字段（含 `getColor()`、`useEffects()`、`settingsData[N].value`）即自动订阅；不要额外包中间层状态。
-- `@Once` 只初始化一次；`MooTabSegmentV2.initSelected`、部分 `UniContentCard.expanded` 用它，跨窗口/导入后可能过期。`@Monitor` 不会因初始值触发。
+- `@Once` 只初始化一次；部分 `UniContentCard.expanded` 等用它，跨窗口/导入后可能过期。`MooTabSegmentV2` 使用受控 `selectedIndex`，父级更新只改显示，`onSelected` 只由用户点击的 `onItemClicked` 触发。`@Monitor` 不会因初始值触发。
 - 全局 `@Builder`（`MeowTitleBar`、`MeowTitleTop`、`MeowButtonsSlot`、`MeowOverlays` 等）无独立刷新域，需要内部状态时用 `@ComponentV2`。
 - `@Sendable` DTO（书签、历史 entry/chunk/indexBundle）**不是** `@ObservedV2`；通过 `refreshFlag`、替换 root、全局广播刷新。
 
@@ -196,7 +196,7 @@ Index（唯一页面）
 
 - 不是 tab，而是 `Scroll > WaterFlow`（`dialogs/parts/WoofSettings/WoofSettings.ets`）：固定分区 + Dev 的 Deveowlopers；窄窗单列、宽窗多列。
 - 控件：`MooSwitch`、`MooSlider`（默认锁，需点锁图标）、`MooTabSegmentV2`、`MooCapsuleButton`、`MooStringArrayList`、`MooStringPairArrayList`、`UniContentCard`、`ColorDemoBlock`。
-- 跨窗口同步只有部分消息；分段控件 `initSelected` 是 `@Once`，导入/跨窗后可能不更新。只有动画/颜色重置，无“恢复全部设置”。
+- 跨窗口同步只有部分消息；`MooTabSegmentV2` 的 `selectedIndex` 是受控值，父级重渲染可更新显示，且不会因为程序化同步回调 `onSelected`。只有动画/颜色重置，无“恢复全部设置”。
 
 **按钮、侧栏、快捷键**
 
@@ -250,7 +250,7 @@ Index（唯一页面）
 **Web 能力概览**
 
 - UA：全局 app UA + 每 tab `lockedOverrideUA` > 域名规则 > Slim UA > 全局；`_ua` 持久化；QuickUA 可 `runJavaScript('navigator.userAgent')`。
-- UA-CH：ArkWeb 默认关闭；`syncUserAgentClientHintsEnabled()` 在首个 controller attach 后启用（必须在 ArkWeb 引擎初始化后；放到 `applyUserAgentFromSettings()` 里太早，且会被缓存误判）；`applyUserAgentClientHints(controller)` 读取 controller 实际生效 UA（per-controller custom → app-level → system default；空 custom 表示继承 app-level）。Chrome/Edge、Opera/Opera GX、Samsung Browser、Yandex Browser、Vivaldi（UA 带对应 token 时）、Android WebView（wv 标记）以及 OpenHarmony（默认 ArkWeb 或 HuaweiBrowser）按 UA 生成 metadata（platform、平台版本、架构/位数、品牌、移动端、Android 机型、OpenHarmony 设备形态；Linux 平台版本用固定值，Linux 架构按 UA 约定，macOS 架构取实际 ABI（ARM 设备报 arm/64）；OpenHarmony 默认品牌为 Chromium+ArkWeb，HuaweiBrowser 品牌为 Chromium+HuaweiBrowser；Samsung 按版本使用 Samsung Browser/Samsung Internet 并保留主次版本号，Yandex 使用 Chromium+YaBrowser+Yandex 并保留主次版本号，Opera GX 使用 Opera GX 品牌，Android WebView 使用 Chromium+Android WebView）；Firefox 及其他未识别 UA 回退真实 HarmonyOS metadata；Brave/Arc 等没有独立 UA token 的 Chromium 浏览器会按 Google Chrome 处理（OpenHarmony、Chromium+ArkWeb、真实 ABI、`deviceInfo.productModel`、ArkWeb full version）。UA-CH 策略由 General → Surf 的 UA-CH strategy 分段控件控制（settings[90]）：`default` 真实环境、`auto` 按 UA 生成、`off` 全局关闭；初始值 `auto`。该开关是进程级，不能按 tab 切换；覆盖主 tab、`MooSoloWeb`、锁定 override；`setCustomUserAgent` 失败后仍按实际 UA 注册；`SETTINGS_UA_REFRESH` 时主 tab 与 `MooSoloWeb` 立即重算/重注册，UA 列表的编辑/增删也会重新应用 app-level UA。`navigator.platform`/`vendor` 不在 UA-CH API 内（当前引擎报 Linux x86_64 / Google Inc.）。
+- UA-CH：ArkWeb 默认关闭；`syncUserAgentClientHintsEnabled()` 在首个 controller attach 后启用（必须在 ArkWeb 引擎初始化后；放到 `applyUserAgentFromSettings()` 里太早，且会被缓存误判）；`applyUserAgentClientHints(controller)` 读取 controller 实际生效 UA（per-controller custom → app-level → system default；空 custom 表示继承 app-level）。Chrome/Edge、Opera/Opera GX、Samsung Browser、Yandex Browser、Vivaldi（UA 带对应 token 时）、Android WebView（wv 标记）以及 OpenHarmony（默认 ArkWeb 或 HuaweiBrowser）按 UA 生成 metadata（platform、平台版本、架构/位数、品牌、移动端、Android 机型、OpenHarmony 设备形态；Linux 平台版本用固定值，Linux 架构按 UA 约定，macOS 架构取实际 ABI（ARM 设备报 arm/64）；OpenHarmony 默认品牌为 Chromium+ArkWeb，HuaweiBrowser 品牌为 Chromium+HuaweiBrowser；Samsung 按版本使用 Samsung Browser/Samsung Internet 并保留主次版本号，Yandex 使用 Chromium+YaBrowser+Yandex 并保留主次版本号，Opera GX 使用 Opera GX 品牌，Android WebView 使用 Chromium+Android WebView）；Firefox 及其他未识别 UA 回退真实 HarmonyOS metadata（OpenHarmony、Chromium+ArkWeb、真实 ABI、`deviceInfo.productModel`、ArkWeb full version）；Brave/Arc 等没有独立 UA token 的 Chromium 浏览器会按 Google Chrome 处理。Windows/Linux/macOS 桌面 profile 不覆盖 `model`，按产品决定保留 ArkWeb 默认值；手机上的默认值就是真实 `productModel`。UA-CH 策略由 General → Surf 的 UA-CH strategy 分段控件控制（settings[90]）：`default` 真实环境、`auto` 按 UA 生成、`off` 全局关闭；初始值 `auto`。该开关是进程级，不能按 tab 切换；覆盖主 tab、`MooSoloWeb`、锁定 override；`setCustomUserAgent` 失败后仍按实际 UA 注册；`SETTINGS_UA_REFRESH` 时主 tab 与 `MooSoloWeb` 立即重算/重注册，UA 列表的编辑/增删也会重新应用 app-level UA。`navigator.platform`/`vendor` 不在 UA-CH API 内（当前引擎报 Linux x86_64 / Google Inc.）。
 - Cookie/隐私：第三方 Cookie、ITP、Cookie 查看/清空、WebStorage 管理、缓存统计/清理。
 - 内容控制：按站点/全站 JS、图片、强制深色；AdBlock + 例外站 + EasyList。
 - **设置分层**：`AdsBlockManager.setAdsBlockRules()` 解析后的规则持久化（正常冷启动无需重设），域名例外列表不持久化；`enableAdsBlock`/ITP/下载委托是每个 Web 实例的运行时状态；`enableAdsBlock` 仅 release 包生效；自定义规则以 `replace=true` 应用（有意不使用内置规则）。
@@ -383,7 +383,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 | 10 | **全量备份导入不闭环** | 只复制文件、不重载 host；UI 提示可能需重启，但重启前操作可能用旧内存覆盖导入；picker 的 `fileSuffixFilters` 无点，匹配性待真机验证。 |
 | 13 | **书签解析失败仍可保存覆盖** | 书签解析/导入路径对失败或异常 HTML 的判定不足，可能仍进入保存流程覆盖原文件。静态可证。 |
 | 17 | **历史旧标题清理未检查 deleteHistory 结果** | `meowTabInfo.tryPunchHistoryWebState`：新记录已保存成功，但 `deleteHistory()` 返回 false 时仍会修改内存中的旧标题并广播；仅影响旧重复标题清理（best-effort）。静态可证。 |
-| 18 | **UA-CH 与 UA 的剩余不一致** | Chrome/Edge、Opera/Opera GX、Samsung Browser、Yandex Browser、Vivaldi（带 UA token 时）、Android WebView 以及 OpenHarmony/HuaweiBrowser 的 UA 已按 UA 生成 UA-CH。仍存在：Firefox 及其他未适配 UA 回退真实 HarmonyOS metadata；Brave/Arc 等无独立 UA token 的 Chromium 浏览器只能按 Google Chrome 处理；Firefox/Safari 真实不发 UA-CH，但 ArkWeb 的 UA-CH 是进程级开关，只能通过策略设置 `off` 全局关闭，无法按 tab 关闭；`navigator.platform`/`vendor` 仍为 ArkWeb legacy 值；Linux 架构、Linux platformVersion、桌面 model、浏览器完整版本与 GREASE 品牌等只能约定或无法从 UA 精确推导（见 §7）。issue #125 的历史站点观测基于此前“全部如实报告”的行为，当前需重新回归。 |
+| 18 | **UA-CH 与 UA 的剩余不一致** | Chrome/Edge、Opera/Opera GX、Samsung Browser、Yandex Browser、Vivaldi（带 UA token 时）、Android WebView 以及 OpenHarmony/HuaweiBrowser 的 UA 已按 UA 生成 UA-CH。仍存在：Firefox 及其他未适配 UA 回退真实 HarmonyOS metadata；Brave/Arc 等无独立 UA token 的 Chromium 浏览器只能按 Google Chrome 处理；Firefox/Safari 真实不发 UA-CH，但 ArkWeb 的 UA-CH 是进程级开关，只能通过策略设置 `off` 全局关闭，无法按 tab 关闭；`navigator.platform`/`vendor` 仍为 ArkWeb legacy 值；Linux 架构、Linux platformVersion、浏览器完整版本与 GREASE 品牌等只能约定或无法从 UA 精确推导；桌面 profile 的 `model` 按产品决定保留 ArkWeb 默认值（手机上是真实 `productModel`）（见 §7）。issue #125 的历史站点观测基于此前“全部如实报告”的行为，当前需重新回归。 |
 
 **架构风险/待真机验证**：多窗口身份依赖 `lastCreatedInstanceKey`/`windowIds` 末项/`lastFocusedWindowId`/`Index.getLastWindowId()`，并发建窗或页面恢复可能串窗；`onWant` 固定投递 `lastFocusedWindowId`（显式 `instanceKey` 指向非焦点窗口时可能错）。关闭清理 async 未 await，早于 `onLoadContent` 关闭可能泄漏 key；140/300ms 定时器未随关闭取消。跨窗口拖标签复用原窗口 `BuilderNode`/`WebviewController`。对话框单槽、冷启动 `meowTarget` 竞态、`closeAll()` 同步 splice 风险。effects 与布局强耦合；`MooSoloWeb` 能力不完整；`listenPowerSave` 未调用（死代码）。
 

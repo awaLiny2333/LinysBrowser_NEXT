@@ -62,6 +62,11 @@ struct SettingsGeneral {
           },
           onDelete: (n) => {
             userAgentList().splice(n, 1);
+            // Keep the selected UA attached to the same entry when a preceding item is deleted.
+            if (n < this.selectedIndexUA) {
+              this.selectedIndexUA -= 1;
+              this.mySettings.setByIndex(42, this.selectedIndexUA);
+            }
             this.mySettings.requestSaveToDisk();
             applyUserAgentFromSettings();
             globalMessage(meowAppMessageType.SETTINGS_UA_REFRESH, this.selectedIndexUA);
@@ -127,7 +132,7 @@ struct SettingsGeneral {
 
         Text($r('app.string.Settings_category_general_surf_uach_strategy')).attributeModifier(new MooTextModifier());
         MooTabSegmentV2({
-          initSelected: this.uaChStrategyIndex(),
+          selectedIndex: this.uaChStrategyIndex(),
           items: new SegmentButtonV2Items([
             { text: $r('app.string.Settings_category_general_surf_uach_strategy_default') },
             { text: $r('app.string.Settings_category_general_surf_uach_strategy_auto') },

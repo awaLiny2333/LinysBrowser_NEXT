@@ -6,18 +6,20 @@ import { meowThemeColorType } from '../constants';
 /**
  * The encapsulated TabSegmentButtonV2 component.
  *
- * If initSelected is not provided, the first item will be selected by default.
+ * selectedIndex is controlled by the parent. Parent updates only change the displayed selection;
+ * onSelected is emitted from onItemClicked, so syncing a selection from another window cannot echo
+ * back as a new onSelected call.
  */
 @ComponentV2
 struct MooTabSegmentV2 {
-  @Param @Once initSelected: number = 0;
+  @Param selectedIndex: number = 0;
   @Param @Require items: SegmentButtonV2Items;
   @Event onSelected: (index: number) => void;
 
   build() {
     TabSegmentButtonV2({
       items: this.items,
-      selectedIndex: this.initSelected!!,
+      selectedIndex: this.selectedIndex!!,
       itemSelectedFontWeight: FontWeight.Bold,
       itemFontWeight: FontWeight.Normal,
       buttonBackgroundColor: resourceColor2Metrics(useEffects() ? $r('app.color.blur_background_contrast') : getColor(meowThemeColorType.SECONDARY)),

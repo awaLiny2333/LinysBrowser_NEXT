@@ -47,7 +47,7 @@ struct WoofWebImagesDialog {
           .margin({ bottom: MooTabSegmentV2Height + standardSpacing });
 
         MooTabSegmentV2({
-          initSelected: disableWebImagesOnAllSites() ? 0 : 1,
+          selectedIndex: disableWebImagesOnAllSites() ? 0 : 1,
           items: new SegmentButtonV2Items([{ text: $r('app.string.General_blockAll') }, { text: $r('app.string.General_blockListed') }]),
           onSelected: (index) => {
             // 'top' | 'bottom'

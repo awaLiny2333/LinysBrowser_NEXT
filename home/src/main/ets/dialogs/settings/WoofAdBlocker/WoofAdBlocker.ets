@@ -52,7 +52,7 @@ export struct WoofAdBlockerDialog {
 
         // Bottom bar
         MooTabSegmentV2({
-          initSelected: useAdBlock() ? 1 : 0,
+          selectedIndex: useAdBlock() ? 1 : 0,
           items: new SegmentButtonV2Items([{ text: $r('app.string.General_disabled') }, { text: $r('app.string.General_pardonListed') }]),
           onSelected: (index) => {
             // 'top' | 'bottom'

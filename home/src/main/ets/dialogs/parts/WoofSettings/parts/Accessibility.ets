@@ -45,7 +45,7 @@ struct SettingsAccessibility {
       // Single hand
       UniContentCard({ title: $r('app.string.Settings_category_accessibility_singleHand'), icon: $r('sys.symbol.phone_and_hand') }) {
         MooTabSegmentV2({
-          initSelected: this.selectedOptionFromSettings(),
+          selectedIndex: this.selectedOptionFromSettings(),
           items: new SegmentButtonV2Items([{ text: '←' }, { text: '→' },]),
           onSelected: (index) => {
             // 'left' | 'right'
