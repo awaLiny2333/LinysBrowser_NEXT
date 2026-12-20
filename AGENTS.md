@@ -344,6 +344,7 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **红线**
 
+- **Git 操作必须获得当次明确授权**：未经用户明确允许，禁止执行 `git commit`、`git push`，也禁止 `git reset`、`git rebase`、`git amend` 等改写历史或修改远程的操作。用户一次授权只对当次指定内容有效，不能推定为后续 commit 或 push 的授权；准备提交或推送前，必须先说明范围并取得明确同意。默认只修改工作树并向用户报告。
 - 不新增 `pages/*`/Router/Navigation；不重排或改名 settings 条目；不删旧 index。
 - 不删 `lazy`；不拆 effects 配对；不用 `animateTo()`；不在主线程重 I/O。
 - 不打印/提交签名口令、私钥、证书路径。
