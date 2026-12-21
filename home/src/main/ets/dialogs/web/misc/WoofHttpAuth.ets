@@ -13,6 +13,8 @@ export struct WoofHttpAuthCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: $r('app.string.HttpAuth_title'),
       shiftBackgroundColor: true,
       showConfirmButton: true,

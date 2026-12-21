@@ -12,6 +12,8 @@ export struct WoofConfirmCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: (this.request.param as OnConfirmEvent).url,
       showConfirmButton: true,
       showCancelButton: true,

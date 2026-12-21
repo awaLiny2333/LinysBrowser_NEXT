@@ -1117,6 +1117,18 @@
       "value": "Log in to"
     },
     {
+      "name": "WebDialog_origin",
+      "value": "Origin"
+    },
+    {
+      "name": "WebDialog_domain",
+      "value": "Domain"
+    },
+    {
+      "name": "WebDialog_empty",
+      "value": "(empty)"
+    },
+    {
       "name": "PinShortcut_title",
       "value": "Pin to desktop"
     },

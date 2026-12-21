@@ -39,6 +39,8 @@ export struct WoofProtectedResourcesCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: $r('app.string.ProtectedResources_title'),
       onClose: () => {
         this.request.dismissFromUser();

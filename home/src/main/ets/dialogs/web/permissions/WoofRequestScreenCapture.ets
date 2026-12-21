@@ -34,6 +34,8 @@ export struct WoofRequestScreenCaptureCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: $r('app.string.ScreenCapture_title'),
       onClose: () => {
         this.request.dismissFromUser();

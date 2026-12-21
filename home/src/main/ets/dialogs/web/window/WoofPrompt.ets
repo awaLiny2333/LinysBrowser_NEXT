@@ -20,6 +20,8 @@ export struct WoofPromptCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: (this.request.param as OnPromptEvent).url,
       shiftBackgroundColor: true,
       showConfirmButton: true,

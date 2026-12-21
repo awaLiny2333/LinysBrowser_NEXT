@@ -36,6 +36,8 @@ export struct WoofWebGeolocationCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: $r('app.string.Geolocation_title'),
       onClose: () => {
         this.request.dismissFromUser();

@@ -95,7 +95,7 @@ struct WoofUniFrame {
           if (this.showTutorial) {
             Column() {
               UniContentCard({ roundedRadius: defaultInnerRadius, shiftBackgroundColor: this.shiftBackgroundColor }) {
-                Text(this.tutorial).attributeModifier(new MooTextModifier()).width('100%');
+                Text(this.tutorial).attributeModifier(new MooTextModifier()).width('100%').textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE).copyOption(CopyOptions.LocalDevice);
               };
             }
             .padding({ left: standardSpacing, right: standardSpacing })

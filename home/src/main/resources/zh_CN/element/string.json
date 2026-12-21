@@ -1117,6 +1117,18 @@
       "value": "登录"
     },
     {
+      "name": "WebDialog_origin",
+      "value": "Origin（来源）"
+    },
+    {
+      "name": "WebDialog_domain",
+      "value": "Domain（域名）"
+    },
+    {
+      "name": "WebDialog_empty",
+      "value": "（空）"
+    },
+    {
       "name": "PinShortcut_title",
       "value": "固定到桌面"
     },

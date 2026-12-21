@@ -12,6 +12,8 @@ export struct WoofSslErrorCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: $r('app.string.SslError_title'),
       showConfirmButton: true,
       showCancelButton: true,

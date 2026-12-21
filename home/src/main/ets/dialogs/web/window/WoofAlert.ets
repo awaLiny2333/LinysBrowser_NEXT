@@ -12,6 +12,8 @@ export struct WoofAlertCard {
 
   build() {
     WoofWebCardFrame({
+      origin: this.request.origin,
+      domain: this.request.domain,
       title: (this.request.param as OnAlertEvent).url,
       showConfirmButton: true,
       onConfirm: () => {
