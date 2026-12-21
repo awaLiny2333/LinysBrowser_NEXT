@@ -26,25 +26,18 @@ import lazy { WoofPermissionSettingsDialog } from '../../dialogs/settings/WoofPe
 import lazy { WoofWebImagesDialog } from '../../dialogs/settings/WoofWebImages/WoofWebImages';
 import lazy { WoofWebStorageDialog } from '../../dialogs/settings/WoofWebStorage/WoofWebStorage';
 import lazy { WoofDownloadAskDialog } from '../../dialogs/web/misc/WoofDownloadAsk';
-import lazy { WoofHttpAuthDialog } from '../../dialogs/web/misc/WoofHttpAuth';
 import lazy { WoofJumpDialog } from '../../dialogs/web/misc/WoofJump';
 import lazy { WoofPinShortcutDialog } from '../../dialogs/web/misc/WoofPinShortcut';
-import lazy { WoofSslErrorDialog } from '../../dialogs/web/misc/WoofSslError';
-import lazy { WoofWebGeolocationDialog } from '../../dialogs/web/permissions/WoofLocation';
-import lazy { WoofPermissionsDialog } from '../../dialogs/web/permissions/WoofPermissions';
-import lazy { WoofRequestScreenCaptureDialog } from '../../dialogs/web/permissions/WoofRequestScreenCapture';
 import lazy { WoofQuickSEDialog } from '../../dialogs/web/settings/WoofQuickSE';
 import lazy { WoofQuickUADialog } from '../../dialogs/web/settings/WoofQuickUA';
-import lazy { WoofAlertDialog } from '../../dialogs/web/window/WoofAlert';
-import lazy { WoofConfirmDialog } from '../../dialogs/web/window/WoofConfirm';
-import lazy { WoofPromptDialog } from '../../dialogs/web/window/WoofPrompt';
 import { openDialogRequestType } from '../../hosts/system/dialogs/classes/meowDialogManager';
 import { meowUiHost } from '../../hosts/system/windows/classes/meowUiHost';
 import lazy { localMessage, meowAppMessageType } from '../../hosts/system/windows/scripts/messaging';
 
 /**
- * A place for dialogs.
+ * A place for global (window-level) dialogs.
  * Cooperates with meowDialogManager class.
+ * Web-originated dialogs live in MeowWebDialogLayer instead.
  */
 @ComponentV2
 struct MeowPlaceForDialogs {
@@ -210,46 +203,6 @@ struct MeowPlaceForDialogs {
     alignment: DialogAlignment.Center,
     cornerRadius: defaultRoundedRadius + 4,
   });
-  woofAlertDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofAlertDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofConfirmDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofConfirmDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofPromptDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofPromptDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofSslErrorDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofSslErrorDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofPermissionsDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofPermissionsDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofRequestScreenCaptureDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofRequestScreenCaptureDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofWebGeolocationDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofWebGeolocationDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
-  woofHttpAuthDialogController: CustomDialogController = new CustomDialogController({
-    builder: WoofHttpAuthDialog({ myUi: this.myUi }),
-    alignment: DialogAlignment.Center,
-    cornerRadius: defaultRoundedRadius + 4,
-  });
   woofDownloadAskDialogController: CustomDialogController = new CustomDialogController({
     builder: WoofDownloadAskDialog({ myUi: this.myUi }),
     alignment: DialogAlignment.Center,
@@ -379,30 +332,6 @@ struct MeowPlaceForDialogs {
         break;
       case openDialogRequestType.JUMP:
         this.woofJumpDialogController.open();
-        break;
-      case openDialogRequestType.ALERT:
-        this.woofAlertDialogController.open();
-        break;
-      case openDialogRequestType.CONFIRM:
-        this.woofConfirmDialogController.open();
-        break;
-      case openDialogRequestType.PROMPT:
-        this.woofPromptDialogController.open();
-        break;
-      case openDialogRequestType.SSL_ERROR:
-        this.woofSslErrorDialogController.open();
-        break;
-      case openDialogRequestType.WEB_PERMISSIONS:
-        this.woofPermissionsDialogController.open();
-        break;
-      case openDialogRequestType.SCREEN_CAPTURE:
-        this.woofRequestScreenCaptureDialogController.open();
-        break;
-      case openDialogRequestType.WEB_GEOLOCATION:
-        this.woofWebGeolocationDialogController.open();
-        break;
-      case openDialogRequestType.HTTP_AUTH:
-        this.woofHttpAuthDialogController.open();
         break;
       case openDialogRequestType.ZONES:
         this.woofZonesDialogController.open();

@@ -15,6 +15,7 @@
  * - meowLayout
  * - meowAvoid
  * - meowDialogManager
+ * - meowWebDialogManager
  */
 
 import { common, Configuration, ConfigurationConstant } from '@kit.AbilityKit';
@@ -28,6 +29,7 @@ import { meowTabsBunch } from '../hosts/app/tabs/classes/meowTabsBunch';
 import { concatSearchWithEngine } from '../hosts/app/tabs/scripts/searchEngines';
 import { startUpOptionFromSettings } from '../hosts/app/tabs/settings';
 import { isOpenDialogType, meowDialogManager, openDialogRequestType } from '../hosts/system/dialogs/classes/meowDialogManager';
+import { meowWebDialogManager } from '../hosts/system/dialogs/classes/meowWebDialogManager';
 import { requestDialog } from '../hosts/system/dialogs/scripts/dialog';
 import { meowResources } from '../hosts/system/resources/classes/meowResources';
 import { meowUiHost } from '../hosts/system/windows/classes/meowUiHost';
@@ -133,6 +135,7 @@ export function earlyOnCreate(context: Context, launchWant: Want) {
 
   // Other
   AppStorageV2.connect(meowDialogManager, `meowDialogManager_${myWindowId}`, () => new meowDialogManager());
+  AppStorageV2.connect(meowWebDialogManager, `meowWebDialogManager_${myWindowId}`, () => new meowWebDialogManager());
   AppStorageV2.connect(meowMisc, `meowMisc_${myWindowId}`, () => new meowMisc());
   AppStorageV2.connect(meowAvoid, `meowAvoid_${myWindowId}`, () => new meowAvoid());
 

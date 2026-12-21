@@ -240,9 +240,12 @@ export class meowTabsBunch {
 
     // Process
     const sourceTabs = tabInfo.myUi.myTabs;
+    const sourceWebDialogs = tabInfo.myUi.myWebDialog;
+    const destinationWebDialogs = this.myUi.myWebDialog;
 
     // Off-duty handover
     tabInfo.aboutToBeReceived();
+    sourceWebDialogs.transferForTab(tabInfo, destinationWebDialogs);
     tabInfo.myUi = this.myUi;
     tabInfo.refreshWebStateId();
 

@@ -1,3 +1,4 @@
+import { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger";
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
 import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
@@ -6,57 +7,47 @@ import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsu
 import { standardSpacing, WebPermissionEntry, WebPermissionOption } from "../../../components/constants";
 import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
 import { persistDomainWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofRequestScreenCapturePanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofRequestScreenCaptureCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  @Local data: OnScreenCaptureRequestEvent | undefined;
-  tabInfo: meowTabInfo | undefined;
-  @Local alreadyResolved: boolean = false;
 
-  aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = (req.param as [OnScreenCaptureRequestEvent, meowTabInfo])[0];
-      this.tabInfo = (req.param as [OnScreenCaptureRequestEvent, meowTabInfo])[1];
-    }
+  get data(): OnScreenCaptureRequestEvent {
+    return (this.request.param as [OnScreenCaptureRequestEvent, meowTabInfo])[0];
+  }
+
+  get tabInfo(): meowTabInfo {
+    return (this.request.param as [OnScreenCaptureRequestEvent, meowTabInfo])[1];
   }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller,
+    WoofWebCardFrame({
       title: $r('app.string.ScreenCapture_title'),
-      myUi: this.myUi,
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.handler.deny();
+      onClose: () => {
+        this.deny();
       }
     }) {
       Column() {
         UniContentCard({ roundedRadius: defaultInnerRadius, space: standardSpacing }) {
-          Text(`󰕝  ${this.data?.handler.getOrigin()}`).attributeModifier(new MooTextModifier()).width('100%');
+          Text(`󰕝  ${this.data.handler.getOrigin()}`).attributeModifier(new MooTextModifier()).width('100%');
           // Allow deny buttons
           UniRowOfCapsuleButtons() {
             MooCapsuleButton({
               text: $r('app.string.General_allow'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.data?.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.allow();
               }
             });
             MooCapsuleButton({
               text: $r('app.string.General_deny'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.data?.handler.deny();
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.deny();
               }
             });
           };
@@ -66,22 +57,14 @@ struct WoofRequestScreenCapturePanel {
               text: $r('app.string.General_allow_persisted'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
-                persistDomainWebPermission(this.data?.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_PERMIT);
-                this.data?.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.allow(true);
               }
             });
             MooCapsuleButton({
               text: $r('app.string.General_deny_persisted'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
-                persistDomainWebPermission(this.data?.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_DENY);
-                this.data?.handler.deny();
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.deny(true);
               }
             });
           };
@@ -90,19 +73,43 @@ struct WoofRequestScreenCapturePanel {
     };
   }
 
-  rememberSessionPolicy(policy: WebPermissionOption) {
-    if (this.tabInfo) {
-      this.tabInfo.screenCapturePolicy = policy;
+  allow(persisted: boolean = false) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    try {
+      if (persisted) {
+        this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
+        persistDomainWebPermission(this.data.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_PERMIT);
+      }
+      this.data.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
+    } catch (e) {
+      meow(`Failed to allow screen capture: ${e}`, 'WoofRequestScreenCaptureCard][allow', meowLevel.ERROR);
+    } finally {
+      this.myUi.myWebDialog.remove(this.request.id);
     }
   }
-}
 
-@CustomDialog
-export struct WoofRequestScreenCaptureDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
+  deny(persisted: boolean = false) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    try {
+      if (persisted) {
+        this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
+        persistDomainWebPermission(this.data.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_DENY);
+      }
+      this.data.handler.deny();
+    } catch (e) {
+      meow(`Failed to deny screen capture: ${e}`, 'WoofRequestScreenCaptureCard][deny', meowLevel.ERROR);
+    } finally {
+      this.myUi.myWebDialog.remove(this.request.id);
+    }
+  }
 
-  build() {
-    WoofRequestScreenCapturePanel({ controller: this.controller, myUi: this.myUi });
+  rememberSessionPolicy(policy: WebPermissionOption) {
+    this.tabInfo.screenCapturePolicy = policy;
   }
 }

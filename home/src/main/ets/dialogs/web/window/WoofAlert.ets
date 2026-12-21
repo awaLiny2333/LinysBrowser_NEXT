@@ -1,47 +1,40 @@
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { standardSpacing } from "../../../components/constants";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofAlertPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofAlertCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  @Local data: OnAlertEvent | undefined;
-  @Local alreadyResolved: boolean = false;
-
-  aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = req.param as OnAlertEvent;
-    }
-  }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: this.data?.url, myUi: this.myUi, showConfirmButton: true,
+    WoofWebCardFrame({
+      title: (this.request.param as OnAlertEvent).url,
+      showConfirmButton: true,
       onConfirm: () => {
-        this.data?.result.handleConfirm();
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(true);
       },
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.result.handleCancel();
+      onClose: () => {
+        this.finish(false);
       }
     }) {
-      Text(this.data?.message).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 1.5);
+      Text((this.request.param as OnAlertEvent).message).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 1.5);
     };
   }
-}
 
-@CustomDialog
-export struct WoofAlertDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofAlertPanel({ controller: this.controller, myUi: this.myUi });
+  finish(confirm: boolean) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    const data = this.request.param as OnAlertEvent;
+    if (confirm) {
+      data.result.handleConfirm();
+    } else {
+      data.result.handleCancel();
+    }
+    this.myUi.myWebDialog.remove(this.request.id);
   }
 }

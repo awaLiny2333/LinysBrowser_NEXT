@@ -20,6 +20,7 @@ import lazy { MeowWindowInfoBar } from '../components/parts/Homepage/more/MeowWi
 import lazy { MeowButtonsSlot } from '../components/parts/MeowButtons/MeowButtonsSlot';
 import lazy { MeowPlaceForDialogs } from '../components/parts/MeowPlaceForDialogs';
 import lazy { MeowPlaceForKeyShortcuts } from '../components/parts/MeowPlaceForKeyShortcuts';
+import lazy { MeowWebDialogLayer } from '../components/parts/MeowWebDialogLayer';
 import lazy { MeowSidebar } from '../components/parts/Sidebar/MeowSidebar';
 import lazy { MeowTabsHorizontal } from '../components/parts/Tabs/Horizontal';
 import lazy { MeowTabsVertical } from '../components/parts/Tabs/Vertical';
@@ -83,6 +84,8 @@ struct Index {
             if (this.myUi.myTabs.currentNode && this.myUi.myTabs.currentTab?.url) {
               NodeContainer(this.myUi.myTabs.currentNode);
             }
+            // Web dialogs stay inside the web frame instead of using global CustomDialogs.
+            MeowWebDialogLayer({ myUi: this.myUi });
             // Progress bar
             MooProgress({ show: (this.myUi.myTabs.currentTab?.progress || -1) > 0, percentage: (this.myUi.myTabs.currentTab?.progress || -1) });
             // Control buttons overlay for windowed fullscreens.

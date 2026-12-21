@@ -20,6 +20,7 @@ import lazy { meowBookmarkStash } from "../../../userdata/bookmarks/classes/meow
 import lazy { meowHistorian } from "../../../userdata/history/classes/meowHistorian";
 import lazy { meowHistoryEntry } from "../../../userdata/history/classes/meowHistoryEntry";
 import lazy { meowDialogManager } from "../../dialogs/classes/meowDialogManager";
+import lazy { meowWebDialogManager } from "../../dialogs/classes/meowWebDialogManager";
 import lazy { AddressBarStatuses } from "../scripts/addressBarStatuses";
 import lazy { getCreateMyApp } from "../scripts/helpers";
 import lazy { meowAppMessage } from "./meowAppMessage";
@@ -95,6 +96,7 @@ export class meowUiHost {
 
   // Cached per-window host accessors (lazy-init avoids repeated AppStorageV2.connect)
   private _$myDialog?: meowDialogManager;
+  private _$myWebDialog?: meowWebDialogManager;
   private _$myTabs?: meowTabsBunch;
   private _$myLayout?: meowLayout;
   private _$myAvoid?: meowAvoid;
@@ -102,6 +104,10 @@ export class meowUiHost {
 
   get myDialog() {
     return this._$myDialog ??= AppStorageV2.connect(meowDialogManager, `meowDialogManager_${this.windowId}`)!;
+  }
+
+  get myWebDialog() {
+    return this._$myWebDialog ??= AppStorageV2.connect(meowWebDialogManager, `meowWebDialogManager_${this.windowId}`)!;
   }
 
   get myTabs() {
@@ -203,6 +209,9 @@ export class meowUiHost {
       this.myDialog.requestCloseTop();
       return true;
     }
+    if (this.myTabs.currentTab && this.myWebDialog.closeTopForTab(this.myTabs.currentTab)) {
+      return true;
+    }
 
     const inFullscreen = this.fullscreenStatus != meowUiFullscreenStatus.NONE;
     if (inFullscreen) {
@@ -293,6 +302,9 @@ export class meowUiHost {
     const isLastWindow = getCreateMyApp().windowIds.length == 0;
     const nextTimeNeed = startUpOptionFromSettings() == 'continue';
 
+    // Pending web dialogs must answer their callbacks before the web nodes go.
+    this.myWebDialog.cancelAll();
+
     // Web nodes
     this.myTabs.requestDestroy();
 
@@ -324,6 +336,7 @@ export class meowUiHost {
     AppStorageV2.remove(`meowAvoid_${this.windowId}`);
     AppStorageV2.remove(`meowMisc_${this.windowId}`);
     AppStorageV2.remove(`meowDialogManager_${this.windowId}`);
+    AppStorageV2.remove(`meowWebDialogManager_${this.windowId}`);
     AppStorageV2.remove(`meowUiHost_${this.windowId}`);
   }
 

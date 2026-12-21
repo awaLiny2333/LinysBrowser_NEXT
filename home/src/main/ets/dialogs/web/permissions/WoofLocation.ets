@@ -1,4 +1,5 @@
 import { common } from "@kit.AbilityKit";
+import { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger";
 import { requestUserPermission } from "../../../catstypicalframework/utils/permission";
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
 import { MooCapsuleButton } from "../../../components/common/MooCapsuleButton";
@@ -8,56 +9,47 @@ import { UniRowOfCapsuleButtons } from "../../../components/common/UniRowOfCapsu
 import { standardSpacing, WebPermissionEntry, WebPermissionOption } from "../../../components/constants";
 import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
 import { persistDomainWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofLocationPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofWebGeolocationCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  @Local data: OnGeolocationShowEvent | undefined;
-  tabInfo: meowTabInfo | undefined;
-  @Local alreadyResolved: boolean = false;
 
-  aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = (req.param as [OnGeolocationShowEvent, meowTabInfo])[0];
-      this.tabInfo = (req.param as [OnGeolocationShowEvent, meowTabInfo])[1];
-    }
+  get data(): OnGeolocationShowEvent {
+    return (this.request.param as [OnGeolocationShowEvent, meowTabInfo])[0];
+  }
+
+  get tabInfo(): meowTabInfo {
+    return (this.request.param as [OnGeolocationShowEvent, meowTabInfo])[1];
   }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: $r('app.string.Geolocation_title'), myUi: this.myUi,
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.geolocation.invoke(this.data.origin, false, false);
+    WoofWebCardFrame({
+      title: $r('app.string.Geolocation_title'),
+      onClose: () => {
+        this.deny();
       }
     }) {
       Column() {
         UniContentCard({ roundedRadius: defaultInnerRadius, space: standardSpacing }) {
-          Text(`󰆳  ${this.data?.origin}`).attributeModifier(new MooTextModifier()).width('100%');
+          Text(`󰆳  ${this.data.origin}`).attributeModifier(new MooTextModifier()).width('100%');
           // Allow deny buttons
           UniRowOfCapsuleButtons() {
             MooCapsuleButton({
               text: $r('app.string.General_allow'),
               needDoubleConfirm: true,
-              clickAction: async () => {
-                await this.requestPermissionFromSystem();
-                this.data?.geolocation.invoke(this.data.origin, true, false);
-                this.alreadyResolved = true;
-                this.controller.close();
+              clickAction: () => {
+                this.allow();
               }
             });
             MooCapsuleButton({
               text: $r('app.string.General_deny'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.data?.geolocation.invoke(this.data.origin, false, false);
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.deny();
               }
             });
           };
@@ -66,24 +58,15 @@ struct WoofLocationPanel {
             MooCapsuleButton({
               text: $r('app.string.General_allow_persisted'),
               needDoubleConfirm: true,
-              clickAction: async () => {
-                this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
-                persistDomainWebPermission(this.data?.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_PERMIT);
-                await this.requestPermissionFromSystem();
-                this.data?.geolocation.invoke(this.data.origin, true, false);
-                this.alreadyResolved = true;
-                this.controller.close();
+              clickAction: () => {
+                this.allow(true);
               }
             });
             MooCapsuleButton({
               text: $r('app.string.General_deny_persisted'),
               needDoubleConfirm: true,
               clickAction: () => {
-                this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
-                persistDomainWebPermission(this.data?.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_DENY);
-                this.data?.geolocation.invoke(this.data.origin, false, false);
-                this.alreadyResolved = true;
-                this.controller.close();
+                this.deny(true);
               }
             });
           };
@@ -92,23 +75,48 @@ struct WoofLocationPanel {
     };
   }
 
-  rememberSessionPolicy(policy: WebPermissionOption) {
-    if (this.tabInfo) {
-      this.tabInfo.geolocationPolicy = policy;
+  async allow(persisted: boolean = false) {
+    if (this.request.resolved) {
+      return;
     }
+    this.request.resolved = true;
+    try {
+      if (persisted) {
+        this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
+        persistDomainWebPermission(this.data.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_PERMIT);
+      }
+      await this.requestPermissionFromSystem();
+      this.data.geolocation.invoke(this.data.origin, true, false);
+    } catch (e) {
+      meow(`Failed to allow geolocation: ${e}`, 'WoofWebGeolocationCard][allow', meowLevel.ERROR);
+    } finally {
+      this.myUi.myWebDialog.remove(this.request.id);
+    }
+  }
+
+  deny(persisted: boolean = false) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    try {
+      if (persisted) {
+        this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
+        persistDomainWebPermission(this.data.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_DENY);
+      }
+      this.data.geolocation.invoke(this.data.origin, false, false);
+    } catch (e) {
+      meow(`Failed to deny geolocation: ${e}`, 'WoofWebGeolocationCard][deny', meowLevel.ERROR);
+    } finally {
+      this.myUi.myWebDialog.remove(this.request.id);
+    }
+  }
+
+  rememberSessionPolicy(policy: WebPermissionOption) {
+    this.tabInfo.geolocationPolicy = policy;
   }
 
   async requestPermissionFromSystem() {
     await requestUserPermission(this.getUIContext().getHostContext() as common.UIAbilityContext, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
-  }
-}
-
-@CustomDialog
-export struct WoofWebGeolocationDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofLocationPanel({ controller: this.controller, myUi: this.myUi });
   }
 }

@@ -8,12 +8,12 @@
 
 一个 HarmonyOS NEXT 浏览器。关键词：
 
-- **单页**：唯一页面 `pages/Index.ets`，无 Router/Navigation；设置、书签、历史、下载、权限、Web 弹窗全部是 `@CustomDialog`。
+- **单页**：唯一页面 `pages/Index.ets`，无 Router/Navigation；设置、书签、历史、下载、权限设置等仍是 `@CustomDialog`；Web 页面来源的 alert/SSL/权限/定位/录屏/HTTP Auth 改为 web 区域内的卡片列表。
 - **V2**：全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；无 V1 装饰器；无 Redux/ViewModel/DI。
 - **Host 中心**：`@ObservedV2` host 持有状态与业务方法；UI 直接读 host 字段；`meowUiHost` 管单窗口，`meowAppHost` 管跨窗口。
 - **每 tab 独立 Web**：`BuilderNode` + `NodeController` 包一个 `<Web>`；只把当前 tab 的节点挂进 `NodeContainer`。
 - **文件持久化**：不用 Preferences/RelationalStore/分布式 KV；设置、书签、历史、WebState、背景图、备份都是 `fileIo` 自管文件。
-- **集中式对话框**：`Woof*` 对话框结构由 `MeowPlaceForDialogs` + `meowDialogManager` 统一管理。
+- **集中式对话框**：非 Web 的全局 `Woof*` 对话框由 `MeowPlaceForDialogs` + `meowDialogManager` 统一管理；Web 来源弹窗由每窗口 `meowWebDialogManager` 队列 + `MeowWebDialogLayer` 在 web 区域内展示。
 
 | 项 | 事实 |
 |---|---|
@@ -104,7 +104,7 @@ Index（唯一页面）
 | `entryabilitystage/`、`entryability/` | AbilityStage 指定实例路由；UIAbility 薄壳 |
 | `catstypicalframework/` | `flows.ets` 生命周期编排；`utils/*` 通用工具；`hosts/meow{Layout,Avoid,Misc}` |
 | `hosts/system/windows/` | `meowAppHost`、`meowUiHost`、焦点/避让/多窗口、`scripts/messaging|multiwindows` |
-| `hosts/system/dialogs/` | `meowDialogManager`、`scripts/dialog` |
+| `hosts/system/dialogs/` | `meowDialogManager`、`meowWebDialogManager`、`scripts/dialog` |
 | `hosts/system/resources/` | `meowResources`、备份/导入导出、缓存、性能 |
 | `hosts/app/tabs/` | `meowTabsBunch`、`meowTabInfo`、`WebNode.ets`（导出 `TabNodeController`，无 `WebNode` 类）、`scripts/zones` 等 |
 | `hosts/app/downloads/`、`hosts/app/scratchingboard/` | 下载委托与后台任务；纯内存猫抓板 |
@@ -113,7 +113,7 @@ Index（唯一页面）
 | `pages/Index.ets` | 唯一页面 |
 | `components/parts/`、`components/common/` | 功能 UI（首页/地址栏/侧栏/标签/按钮/Zone/Web 右键）与通用原语（`Moo*`/`Uni*`/`SlotEditButton`/`MooSoloWeb`） |
 | `components/settings.ets`、`components/constants.ets` | UI 语义 getter；UI 常量、按钮/权限枚举 |
-| `dialogs/` | `WoofUniFrame`；`parts/WoofSettings`、`settings/`、`web/`、`public/` |
+| `dialogs/` | `WoofUniFrame`、`WoofWebCardFrame`；`parts/WoofSettings`、`settings/`、`web/`、`public/` |
 | 根配置 | `build-profile.json5`、`AppScope/app.json5`、`home/src/main/module.json5`、`README.md`、`AGENTS.md` |
 
 ## 4. 启动、窗口与生命周期
@@ -121,7 +121,7 @@ Index（唯一页面）
 **启动链**
 
 1. `EntryAbilityStage.onAcceptWant`：有 `parameters.instanceKey` → 采用；有 parameters 无 `instanceKey` → 已有窗口复用 `lastFocusedWindowId`，否则生成；无 parameters → 生成。写 `meowAppHost.lastCreatedInstanceKey`；返回已有 key 会把 Want 路由到已有实例的 `onNewWant`，否则新建窗口。
-2. `EntryAbility.onCreate → earlyOnCreate`：`windowId = lastCreatedInstanceKey || generate...`；首窗口初始化全局 host，后续窗口跳过；按 `want.parameters.zoneAlias` 设 `workingDir = filesDir/zones/<alias>` 或 `filesDir/continues/<windowId>`；创建 `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`。**`meowLayout`、`meowTabsBunch` 不在这里创建**。
+2. `EntryAbility.onCreate → earlyOnCreate`：`windowId = lastCreatedInstanceKey || generate...`；首窗口初始化全局 host，后续窗口跳过；按 `want.parameters.zoneAlias` 设 `workingDir = filesDir/zones/<alias>` 或 `filesDir/continues/<windowId>`；创建 `meowUiHost`、`meowDialogManager`、`meowWebDialogManager`、`meowMisc`、`meowAvoid`。**`meowLayout`、`meowTabsBunch` 不在这里创建**。
 3. `onWindowStageCreate → earlyOnWindowStageCreate`：仅首窗口（`windowIds.length == 1`）`Promise.all` 读 settings、建运行目录；只有**非 Zone 首窗**才处理 continues（`continue` 时抢占 `continues/` 的 `files[0]` 为 `workingDir` 并删除其余，源码自注会丢数据；其他启动项清空 `continues/`）；该步骤在 `loadContent` 前，属首屏关键路径。
 4. `loadContent → onLoadContent`：绑定窗口/焦点/沉浸式/布局/避让；连接 `meowTabsBunch_${id}`；**140ms** 后 `initWorkingDir()` → `onWant`；**300ms** 后窗口状态/焦点/避让监听、键盘、decor、导航指示器、背景/标题；首窗口另 **80ms** 读书签、**300ms** 初始化 historian/键盘/全局监听。延迟用于避开首屏。
 5. `Index`：`myWindowId = getLastWindowId()`，连接 `meowUiHost_${id}`；`render` 初始 false，`onAppear` 后 1ms 置 true；`onBackPress` → `goBackUni(BACK)`。
@@ -131,10 +131,10 @@ Index（唯一页面）
 | 范围 | Host | 创建 | 清理 |
 |---|---|---|---|
 | 全局 | `meowAppHost`、`meowManagedSettings`、`meowBookmarkStash`、`meowHistorian`、`meowKeyboardMan`、`meowBoardHolder`、`meowDawnloada`、`meowResources` | 首窗口 `earlyOnCreate`（`meowAppHost` 也可由 `getCreateMyApp()` 首次调用创建） | **进程存活期间不清理** |
-| 每窗口 | `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid`、`meowLayout`、`meowTabsBunch` | `meowUiHost`、`meowDialogManager`、`meowMisc`、`meowAvoid` 在 `earlyOnCreate`；`meowLayout`、`meowTabsBunch` 在 `onLoadContent` | `meowUiHost.reportWindowClose()` 中 移除对应窗口级 host 的 key |
+| 每窗口 | `meowUiHost`、`meowDialogManager`、`meowWebDialogManager`、`meowMisc`、`meowAvoid`、`meowLayout`、`meowTabsBunch` | `meowUiHost`、`meowDialogManager`、`meowWebDialogManager`、`meowMisc`、`meowAvoid` 在 `earlyOnCreate`；`meowLayout`、`meowTabsBunch` 在 `onLoadContent` | `meowUiHost.reportWindowClose()` 中 移除对应窗口级 host 的 key |
 
 - 全局键为类型名；窗口键为 `meowXxx_${windowId}`。新增 host：先分清共享/窗口级，创建处与 `reportWindowClose()` 成对登记；不要照抄“所有 host 都在 earlyOnCreate”。
-- `meowUiHost` 用懒 getter 缓存 `myDialog/myTabs/myLayout/myAvoid/myMisc`；窗口关闭后这些 key 被 remove，旧引用不应跨窗口复用。
+- `meowUiHost` 用懒 getter 缓存 `myDialog/myWebDialog/myTabs/myLayout/myAvoid/myMisc`；窗口关闭后这些 key 被 remove，旧引用不应跨窗口复用。
 
 **Zone、continue、多窗口**
 
@@ -144,7 +144,7 @@ Index（唯一页面）
 - 焦点：`windowFocusHistory` → `lastFocusedWindowId`；`requestDialogOnMostRecent`、通知/外链路由依赖它。
 - 2in1 直接强制 `freeWindow=true`；其他设备读 `window_pcmode_switch_status` + 监听。自由窗口 decor 高 52、底部 avoid 0。
 - 关闭清理：`onWindowStageWillDestroy` 按 `windowStage` 匹配 `myUi`，off 监听、清 windowIds、调用 async `reportWindowClose()`（未 await；AppStorage remove 在 `await removeDir` 之后）。窗口在 `onLoadContent` 前销毁可能找不到 `myUi` 而泄漏。
-- 返回键优先级：关最上层对话框 → 退全屏 → Web 后退（settings[10]/[11]）→ 地址栏失焦 → 更多面板 → 侧区自动收起 → 页内搜索 → 关当前标签/退出。全屏状态：`NONE / FULLSCREEN_WINDOWED / FULLSCREEN_FULL`；只有 NONE 渲染侧区/标题区；视频全屏进 `FULLSCREEN_FULL`。
+- 返回键优先级：关最上层全局对话框 → 关当前 tab 最上层 Web 卡片 → 退全屏 → Web 后退（settings[10]/[11]）→ 地址栏失焦 → 更多面板 → 侧区自动收起 → 页内搜索 → 关当前标签/退出。全屏状态：`NONE / FULLSCREEN_WINDOWED / FULLSCREEN_FULL`；只有 NONE 渲染侧区/标题区；视频全屏进 `FULLSCREEN_FULL`。
 
 **Want 与外部入口**
 
@@ -196,7 +196,7 @@ Index（唯一页面）
 
 1. `MeowPlaceForDialogs`（无 UI，注册 controller + 监听 `lastRequest`）
 2. `MeowPlaceForKeyShortcuts`（隐藏 Row + `Blank().keyboardShortcut`）
-3. 主框架 Stack：背景图 → `MeowShortcutsPanel` → `NodeContainer(currentNode)` → `MooProgress` → 窗口化全屏 `MeowOverlays`
+3. 主框架 Stack：背景图 → `MeowShortcutsPanel` → `NodeContainer(currentNode)` → `MeowWebDialogLayer`（当前 tab 的 Web 弹窗卡片）→ `MooProgress` → 窗口化全屏 `MeowOverlays`
 4. 侧区 Row：`MeowTabsVertical` + `MeowSidebar`（`visibility` 保留节点/动画）
 5. 标题/地址区 Scroll：横向标签、`MeowTitleBar`、地址栏（宽屏内嵌，窄屏独立行）、`MeowDestination`、`MeowSuggestions`、`morePanel`
 6. `MeowTitleTop`、`MeowSearchInPage`、巨型窗口标题
@@ -258,8 +258,8 @@ Index（唯一页面）
 - `onControllerAttached`：UA、广告拦截、错误页、ITP、下载委托、`restoreWebState()`。
 - 睡眠：`meowTabInfo.requestSleep()` 先置 `sleepPending=true`，用 try/finally 覆盖异步保存与销毁，finally 必清；完成后由 `controller/node` 为空表示已睡眠，`restoringWebState=true`。`loadOnCurrentTab` 对 `controller` 为空或 `sleepPending` 的当前标签新建标签。`meowTabsBunch.requestSleep(idx)` 若睡当前标签则在完成后延迟 `switchTo(undefined)`，并用同一个标签身份 + controller 仍为空校验，避免清掉期间新开/切换/唤醒的当前标签。睡眠状态只在内存。
 - 关闭：`closeTab` 删 WebState、dispose 节点，切最后一个标签或 undefined。
-- 跨窗口拖标签：`dataTunnelForTabs` + `UnifiedData`；接收窗口 splice 源 tab 并 switch。复用原窗口 `BuilderNode`/`WebviewController`，是待真机验证点。
-- 弹窗：JS `window.open` 非 alert → 预建 controller 打开新 tab；alert → 标签内 `MooSoloWeb` overlay；`onWindowExit` 关标签/隐藏弹窗。
+- 跨窗口拖标签：`dataTunnelForTabs` + `UnifiedData`；接收窗口 splice 源 tab 并 switch。复用原窗口 `BuilderNode`/`WebviewController`，是待真机验证点；未结算的 Web 弹窗通过 `myWebDialog.transferForTab(tab, destination)` 随 tab 迁移到目标窗口队列。
+- 弹窗：JS `window.open` 非 alert → 预建 controller 打开新 tab；alert → 标签内 `MooSoloWeb` overlay；`onWindowExit` 关标签/隐藏弹窗。Web 页面来源的 alert/confirm/prompt/SSL/权限/定位/录屏/HTTP Auth 走 `myWebDialog` 队列并在 `MeowWebDialogLayer` 内展示；`JUMP`、`DOWNLOAD_ASK` 仍走全局。
 
 **WebState 与目录**
 
@@ -294,7 +294,7 @@ Index（唯一页面）
 - 媒体/下载：媒体播放、HTML5 全屏、下载委托、后台任务通知。
 - 工具：缩放（AIPageCommand + Ctrl +/-）、打印、MHT 归档、桌面快捷方式（favicon 三层回退）。
 - 安全：`mixedMode(All)`、`fileAccess/databaseAccess/domStorageAccess/geolocationAccess/multiWindowAccess` 均硬编码 true；边界主要靠权限弹窗与协议拦截。
-- 对话桥接：Web 事件 `requestDialog(..., true)`；`param` 常为事件对象/元组，面板里强转；取消靠 `aboutToClose` 兜底。
+- 对话桥接：Web 事件 `myUi.myWebDialog.requestOpen(type, param, this)`；`param` 常为事件对象/元组，卡片里强转；关闭/取消/标签销毁时回答 ArkWeb handler（`handleCancel`/`deny`/`grant([])` 等）。`JUMP`、`DOWNLOAD_ASK` 仍用 `requestDialog`。
 
 ## 8. 数据与持久化
 
@@ -338,6 +338,8 @@ Index（唯一页面）
 
 ## 9. 对话框体系
 
+**全局（窗口级）对话框**
+
 ```
 requestDialog(myUi.myDialog, type, param, ignoreOpened)
  → meowDialogManager.requestOpen()  // 仅 ignoreOpened || isEmpty() 时写 @Trace lastRequest
@@ -346,15 +348,32 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
  → 对话框 aboutToAppear() 读 lastRequest.param
 ```
 
-- 所有 `@CustomDialog` 都包 `WoofUniFrame`；`MeowPlaceForDialogs` 持有 controller（`WoofBookmarksDialog` 复用普通/选择模式）；`openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 手工同步。
-- **单槽、无队列**：不满足条件时静默丢弃；`lastRequest` 不清空；Web 提示几乎都 `ignoreOpened=true`，并发可能覆盖。
+- 所有全局 `@CustomDialog` 都包 `WoofUniFrame`；`MeowPlaceForDialogs` 持有 controller（`WoofBookmarksDialog` 复用普通/选择模式）；`openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 手工同步，但 Web 来源类型已从白名单移除。
+- **单槽、无队列**：不满足条件时静默丢弃；`lastRequest` 不清空；并发仍可能覆盖。Web 弹窗已不走这里，不能再用 `requestDialog` 打开 Web 来源对话框。
 - `requestDialogOnMostRecent` 面向最新聚焦窗口（后台任务、错误提示、Zones）。
 - `MeowPlaceForDialogs` 在 `render=true` 后才挂载；冷启动早期请求有极小丢失窗口。
 - `WoofUniFrame` 必填：`controller`、`myUi`、`title`、`contentsBuilder`；可选教程/确认/取消/`doubleConfirm`/`shiftBackgroundColor`/`aboutToClose`。appear 自动注册 controller，disappear 先 `aboutToClose()` 再注销；未传 `@Event` 编译层会注入空函数（安全）。
 - 标题栏无拖拽；`shortMode` 下隐藏标题栏（含 ×），无 confirm/cancel 的弹窗只能靠返回键/Esc/外部关闭。关闭由各 dialog 自己 `controller.close()`。
 - 返回：`goBackUni` 先用 `myDialog.isEmpty()` 判断并 `requestCloseTop()`；`closeAll()` 遍历 `openedDialogs` 时若 `close()` 同步触发 splice 可能跳过元素（待验证），批量关闭建议复制数组。
 - `lastRequest.param` 是 `string|number|boolean|object` 无类型；改参数形状要同步请求方、对话框、分发处。
-- 新增对话框必须同步：枚举、`OPEN_DIALOG_REQUEST_TYPE_VALUES`、`MeowPlaceForDialogs`（controller 字段 + switch）；再加 `WoofUniFrame` 包装的 dialog/panel 与请求调用点。
+- 新增全局对话框必须同步：枚举、`OPEN_DIALOG_REQUEST_TYPE_VALUES`、`MeowPlaceForDialogs`（controller 字段 + switch）；再加 `WoofUniFrame` 包装的 dialog/panel 与请求调用点。
+
+**Web 来源弹窗（web 区域内队列）**
+
+```
+meowTabInfo Web 回调
+ → myUi.myWebDialog.requestOpen(type, param, this)
+ → meowWebDialogManager.requests（每窗口，按到达倒序）
+ → MeowWebDialogLayer（Index web Stack 内，只显示 currentTab 的请求）
+ → WoofXxxCard（无 CustomDialogController，WoofWebCardFrame）
+ → 自己回答 ArkWeb handler + manager.remove(id)
+```
+
+- 迁移范围：ALERT/CONFIRM/PROMPT/SSL_ERROR/WEB_PERMISSIONS/SCREEN_CAPTURE/WEB_GEOLOCATION/HTTP_AUTH；JUMP、DOWNLOAD_ASK 仍在全局；`MooSoloWeb` 仍无这些 Web 回调。
+- `meowWebDialogRequest` 保存每个请求的参数和需要跨 List 回收的 UI 状态（prompt 文本、HTTP Auth、权限选择）；`resolved`/`cancelForTab` 做单次结算；`aboutToDisappear` 不结算。请求 id 为进程级自增，保证跨窗口迁移后 key/结算仍唯一。
+- `MeowWebDialogLayer` 放在 `Index` web Stack 的 `NodeContainer` 后；只用 web 区域遮罩压暗（不覆盖标题/侧栏），卡片列表居中且外侧只留一个 `standardSpacing`；`List`+`Repeat`+`key`+`virtualScroll`，List 视口用 `defaultRoundedRadius` 裁剪圆角；卡片在 `WoofWebCardFrame` 内，标题栏始终有 ×；卡片根节点 `clip(true)` 保证子背景不溢出圆角。队列增删用 `animateToImmediately(defaultAnimation(), ...)` 包裹；层按 `show` 控制 opacity，卡片按 `request.appeared` 在 `onAppear` 中用 `animateToImmediately` 淡入。
+- 生命周期：`onClose`/`requestSleep` 调 `cancelForTab`；跨窗口拖拽在 `receiveTabFromMyAppTunnel` 中调 `transferForTab`，不取消；`reportWindowClose` 调 `cancelAll`；返回键在全局对话框之后调 `closeTopForTab(currentTab)`。当前 tab 的卡片随 tab 切换隐藏/显示，但请求不丢。
+- Web 卡片不向 `myDialog.openedDialogs` 注册，也不参与 `myDialog.isEmpty()`；不要把它们塞进 `MeowPlaceForDialogs`。不要新增 `pages/*`。
 
 ## 10. 约定、性能、质量
 
@@ -382,7 +401,8 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 - 不假设 `tabs.length > 0` 就有 `currentTab`；不把 `meowTarget` 写小写；不假设新窗口自动带 URL。
 - 不在未理解 `NodeController` 生命周期时改 `attachWeb/detachWeb/rebuild`；不跨窗口复用失效的 host/node 引用；不把晚挂载 `@Monitor` 当可靠队列。
 - 新 host：分清范围，创建处与 `reportWindowClose()` 成对，更新 `flows` 头注释与本文件。
-- 新对话框：同步枚举/白名单/controller/switch/面板；用 `WoofUniFrame`；确认/取消/关闭要关闭自己。
+- 新全局对话框：同步枚举/白名单/controller/switch/面板；用 `WoofUniFrame`；确认/取消/关闭要关闭自己。
+- 新 Web 弹窗：加入 `meowWebDialogRequest` 所需状态/结算、`MeowWebDialogLayer` 分支、`Woof*` 卡片和 `openDialogRequestType`；不要走 `CustomDialog`/`myDialog`。
 - 新按钮：同步 `UnifiedButtonsType`/图标映射/`MeowButton` 分支/默认槽位，保留 `SETTINGS`。
 - 新设置：追加条目 → getter → 明确生效时机 → 跨窗口刷新 → 考虑导入/重置/迁移。
 - 新持久数据：`filesDir`、优先 `saveHybridSafe`、必要时 TaskPool、更新备份白名单/恢复流程。
@@ -391,14 +411,16 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **新增设置**：① `defaultSettingsEntries.ets` 末尾追加（绝不动旧顺序）→ ② `components/settings.ets` 或 host `settings.ets` 加 getter，必要时 `constants.ets` 加枚举 → ③ `WoofSettings/parts/*` 接控件，标量用 `setByIndex`，数组改 `.value` + `requestSaveToDisk` → ④ 明确生效点并写 apply/跨窗口刷新 → ⑤ 考虑导入/重置/迁移；数组/PAIR 编解码统一走 `settings/scripts/valueFormat.ets` → ⑥ 确认 settings 索引/注册表约定。
 
-**新增对话框**：① `openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 加枚举 → ② `MeowPlaceForDialogs` 加 controller 字段 + switch case（lazy import）→ ③ 新建 `WoofXxx`（`@CustomDialog` 包 `WoofUniFrame`，内部 `@ComponentV2` Panel，`aboutToAppear` 读 `lastRequest.param`）→ ④ 调用 `requestDialog`/`requestDialogOnMostRecent` → ⑤ 处理取消/关闭兜底（Web handler 必须 cancel/deny）→ ⑥ 检查单槽、shortMode、返回键。
+**新增全局对话框**：① `openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 加枚举 → ② `MeowPlaceForDialogs` 加 controller 字段 + switch case（lazy import）→ ③ 新建 `WoofXxx`（`@CustomDialog` 包 `WoofUniFrame`，内部 `@ComponentV2` Panel，`aboutToAppear` 读 `lastRequest.param`）→ ④ 调用 `requestDialog`/`requestDialogOnMostRecent` → ⑤ 处理取消/关闭兜底 → ⑥ 检查单槽、shortMode、返回键。
+
+**新增 Web 弹窗**：① `openDialogRequestType` 加类型 → ② `meowWebDialogRequest` 若需要输入状态则加 `@Trace` 字段 → ③ `meowTabInfo` Web 回调调 `myWebDialog.requestOpen(..., this)` → ④ 新建无 `CustomDialogController` 的 `WoofXxxCard`（用 `WoofWebCardFrame`），回答 handler 后 `myWebDialog.remove(id)` → ⑤ `MeowWebDialogLayer` 加 lazy 分支，`meowWebDialogManager.cancel` 加取消逻辑 → ⑥ 检查 tab 生命周期、返回键、`WoofWebCardFrame` 标题栏 ×。
 
 **新增按钮**：① `UnifiedButtonsType` → ② `unifiedButtonIconMatches` → ③ `MeowButton.myClickAction`（必要时 showMe/myEnabled/myOnHold/myIcon）→ ④ `defaultSettingsValues.ets` 槽位 → ⑤ 侧栏看 `sidebarContentIconArray`/`MeowSidebar` → ⑥ 保留 `SETTINGS`。
 
 **新增 Host**：先复用现有；共享 host 在首窗口 `earlyOnCreate` 初始化，不清理；每窗口在 `earlyOnCreate` 或 `onLoadContent` 创建，键 `meowXxx_${windowId}`，在 `meowUiHost.reportWindowClose()` remove；`@ObservedV2`+`@Trace`；更新 flows 头注释与本文件。`meowLayout`/`meowTabsBunch` 是 onLoadContent 特例。
 
-**新增 Web 能力**：全局 attach → `onControllerAttached`；站点/页面状态 → `onPageBegin/onPageEndLoadFinished/onProgressChange`；Web 属性/回调 → `WebNode.ets` 的 `MeowWeb` + `meowTabInfo`；对话框交互 → `requestDialog(..., true)` + `Woof*` + `aboutToClose`；若侧栏/预览/popup 也要，同步 `MooSoloWeb`；考虑 UA/权限/WebState/`_ua`/睡眠恢复；新权限更新 `module.json5`、reason 字符串与运行时申请。
+**新增 Web 能力**：全局 attach → `onControllerAttached`；站点/页面状态 → `onPageBegin/onPageEndLoadFinished/onProgressChange`；Web 属性/回调 → `WebNode.ets` 的 `MeowWeb` + `meowTabInfo`；Web 弹窗 → `myWebDialog.requestOpen` + `Woof*Card`；仅需全局 app 弹窗时用 `requestDialog`；若侧栏/预览/popup 也要，同步 `MooSoloWeb`；考虑 UA/权限/WebState/`_ua`/睡眠恢复；新权限更新 `module.json5`、reason 字符串与运行时申请。
 
 **新增持久数据**：放 `filesDir`，大文件/解析用 TaskPool+`@Concurrent`，小数据 `saveHybridSafe`；encode/decode 同一 codec，测 roundtrip/旧文件/损坏文件；加载放延迟任务并处理缺/空/损坏；更新 `backup.ets` 白名单与重启说明；评估多窗口/appClone 关系。
 
-**排查入口**：启动 → `flows.ets`；首页白屏 → Index 条件/`currentTab.url`/`getUrlTitleFromController`；标签/睡眠 → `meowTabsBunch`/`meowTabInfo`；Web 设置 → attach/page 事件/`updateWebSettings`；弹窗 → manager/MeowPlaceForDialogs/goBackUni/WoofUniFrame；设置不生效 → parts/getter/apply/消息；数据 → settings/bookmark/history/storage；多窗口 → EntryAbilityStage/continues/zones/multiwindows。
+**排查入口**：启动 → `flows.ets`；首页白屏 → Index 条件/`currentTab.url`/`getUrlTitleFromController`；标签/睡眠 → `meowTabsBunch`/`meowTabInfo`；Web 设置 → attach/page 事件/`updateWebSettings`；弹窗 → manager/MeowPlaceForDialogs/MeowWebDialogLayer/goBackUni/WoofUniFrame/WoofWebCardFrame；设置不生效 → parts/getter/apply/消息；数据 → settings/bookmark/history/storage；多窗口 → EntryAbilityStage/continues/zones/multiwindows。

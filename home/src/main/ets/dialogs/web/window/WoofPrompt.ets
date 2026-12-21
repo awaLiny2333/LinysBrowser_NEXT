@@ -1,69 +1,65 @@
 import { MooTextInputV2 } from "../../../components/common/MooTextInputV2";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { standardSpacing } from "../../../components/constants";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofPromptPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofPromptCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  @Local data: OnPromptEvent | undefined;
-  @Local alreadyResolved: boolean = false;
 
   aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = req.param as OnPromptEvent;
+    if (!this.request.promptInitialized) {
+      this.request.promptValue = (this.request.param as OnPromptEvent).value || '';
+      this.request.promptInitialized = true;
     }
   }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: this.data?.url, myUi: this.myUi, shiftBackgroundColor: true,
-      showConfirmButton: true, showCancelButton: true, doubleConfirm: true,
+    WoofWebCardFrame({
+      title: (this.request.param as OnPromptEvent).url,
+      shiftBackgroundColor: true,
+      showConfirmButton: true,
+      showCancelButton: true,
+      doubleConfirm: true,
       onConfirm: () => {
-        this.data?.result.handlePromptConfirm(this.data?.value || '');
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(true);
       },
       onCancel: () => {
-        this.data?.result.handleCancel();
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(false);
       },
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.result.handleCancel();
+      onClose: () => {
+        this.finish(false);
       }
     }) {
       Column({ space: standardSpacing }) {
-        Text(this.data?.message).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 0.5);
+        Text((this.request.param as OnPromptEvent).message).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 0.5);
         MooTextInputV2({
-          text: this.data?.value || '',
+          text: this.request.promptValue,
           onChange: (value) => {
-            if (this.data) {
-              this.data.value = value;
-            }
+            this.request.promptValue = value;
           },
           onSubmit: () => {
-            this.data?.result.handlePromptConfirm(this.data?.value || '');
-            this.alreadyResolved = true;
-            this.controller.close();
+            this.finish(true);
           }
         });
       }.padding(standardSpacing);
     };
   }
-}
 
-@CustomDialog
-export struct WoofPromptDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofPromptPanel({ controller: this.controller, myUi: this.myUi });
+  finish(confirm: boolean) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    const data = this.request.param as OnPromptEvent;
+    if (confirm) {
+      data.result.handlePromptConfirm(this.request.promptValue || '');
+    } else {
+      data.result.handleCancel();
+    }
+    this.myUi.myWebDialog.remove(this.request.id);
   }
 }

@@ -1,48 +1,46 @@
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { standardSpacing } from "../../../components/constants";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofSslErrorPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofSslErrorCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  data: SslErrorEvent | undefined;
-  @Local desc: string = '';
-  @Local alreadyResolved: boolean = false;
-
-  aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = req.param as SslErrorEvent;
-      if (this.data) {
-        this.desc = this.humanDescOfSslError(this.data);
-      }
-    }
-  }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: $r('app.string.SslError_title'), myUi: this.myUi,
-      showConfirmButton: true, showCancelButton: true, doubleConfirm: true,
+    WoofWebCardFrame({
+      title: $r('app.string.SslError_title'),
+      showConfirmButton: true,
+      showCancelButton: true,
+      doubleConfirm: true,
       onConfirm: () => {
-        this.data?.handler.handleConfirm();
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(true);
       },
       onCancel: () => {
-        this.data?.handler.handleCancel();
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(false);
       },
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.handler.handleCancel();
+      onClose: () => {
+        this.finish(false);
       }
     }) {
-      Text(this.desc).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 1.5);
+      Text(this.humanDescOfSslError(this.request.param as SslErrorEvent)).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 1.5);
     };
+  }
+
+  finish(confirm: boolean) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    const data = this.request.param as SslErrorEvent;
+    if (confirm) {
+      data.handler.handleConfirm();
+    } else {
+      data.handler.handleCancel();
+    }
+    this.myUi.myWebDialog.remove(this.request.id);
   }
 
   humanDescOfSslError(e: SslErrorEvent) {
@@ -53,15 +51,5 @@ originalUrl: ${e.originalUrl}
 referrer: ${e.referrer}
 isFatalError: ${e.isFatalError}
 isMainFrame: ${e.isMainFrame}`;
-  }
-}
-
-@CustomDialog
-export struct WoofSslErrorDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofSslErrorPanel({ controller: this.controller, myUi: this.myUi });
   }
 }

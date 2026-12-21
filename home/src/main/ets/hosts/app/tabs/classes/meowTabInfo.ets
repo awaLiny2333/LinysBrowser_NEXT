@@ -222,6 +222,7 @@ export class meowTabInfo {
    * Called when the tab is being closed.
    */
   onClose() {
+    this.myUi.myWebDialog.cancelForTab(this);
     clearTimeout(this.saveHistoryTimeoutId);
     clearTimeout(this.wsBackupReqTmId);
     this.deleteWebState();
@@ -291,6 +292,9 @@ export class meowTabInfo {
     try {
       // Save current webstate
       await this.saveWebState('sleep');
+
+      // Pending web dialogs have to answer their callbacks before the node goes.
+      this.myUi.myWebDialog.cancelForTab(this);
 
       clearTimeout(this.saveHistoryTimeoutId);
       clearTimeout(this.wsBackupReqTmId);
@@ -1151,17 +1155,17 @@ export class meowTabInfo {
   }
 
   requestAlert(event: OnAlertEvent) {
-    requestDialog(this.myUi.myDialog, openDialogRequestType.ALERT, event, true);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.ALERT, event, this);
     return true;
   }
 
   requestConfirm(event: OnConfirmEvent) {
-    requestDialog(this.myUi.myDialog, openDialogRequestType.CONFIRM, event, true);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.CONFIRM, event, this);
     return true;
   }
 
   requestPrompt(event: OnPromptEvent) {
-    requestDialog(this.myUi.myDialog, openDialogRequestType.PROMPT, event, true);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.PROMPT, event, this);
     return true;
   }
 
@@ -1173,7 +1177,7 @@ export class meowTabInfo {
         event.handler.handleCancel();
       } else {
         // Ask each time
-        requestDialog(this.myUi.myDialog, openDialogRequestType.SSL_ERROR, event, true);
+        this.myUi.myWebDialog.requestOpen(openDialogRequestType.SSL_ERROR, event, this);
       }
     }
   }
@@ -1199,7 +1203,7 @@ export class meowTabInfo {
       return;
     }
     // Need further ask (new, not formerly allowed permissions), request a dialog.
-    requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_PERMISSIONS, [event, this], true);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.WEB_PERMISSIONS, [event, this], this);
   }
 
   requestScreenCapture(event: OnScreenCaptureRequestEvent) {
@@ -1209,7 +1213,7 @@ export class meowTabInfo {
       event.handler.deny();
     } else {
       // Ask each time
-      requestDialog(this.myUi.myDialog, openDialogRequestType.SCREEN_CAPTURE, [event, this], true);
+      this.myUi.myWebDialog.requestOpen(openDialogRequestType.SCREEN_CAPTURE, [event, this], this);
     }
   }
 
@@ -1221,7 +1225,7 @@ export class meowTabInfo {
       event.geolocation.invoke(event.origin, false, false);
     } else {
       // Ask each time
-      requestDialog(this.myUi.myDialog, openDialogRequestType.WEB_GEOLOCATION, [event, this], true);
+      this.myUi.myWebDialog.requestOpen(openDialogRequestType.WEB_GEOLOCATION, [event, this], this);
     }
   }
 
@@ -1296,7 +1300,7 @@ export class meowTabInfo {
       return;
     }
 
-    requestDialog(this.myUi.myDialog, openDialogRequestType.HTTP_AUTH, event, true);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.HTTP_AUTH, event, this);
   }
 
   receiveSearchResult(result: OnSearchResultReceiveEvent) {

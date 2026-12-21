@@ -1,98 +1,73 @@
 import { MooTextInputV2 } from "../../../components/common/MooTextInputV2";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { standardSpacing } from "../../../components/constants";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofHttpAuthPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofHttpAuthCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  @Local data: OnHttpAuthRequestEvent | undefined;
-  @Local username: string = '';
-  @Local password: string = '';
-  @Local alreadyResolved: boolean = false;
-  // UI
-  usernameInputId: string = `WoofHttpAuthPanel_username_${Date.now().toString(16)}`;
-  passwordInputId: string = `WoofHttpAuthPanel_password_${Date.now().toString(16)}`;
-
-  aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = req.param as OnHttpAuthRequestEvent;
-    }
-  }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: $r('app.string.HttpAuth_title'), myUi: this.myUi, shiftBackgroundColor: true,
-      showConfirmButton: true, showCancelButton: true,
+    WoofWebCardFrame({
+      title: $r('app.string.HttpAuth_title'),
+      shiftBackgroundColor: true,
+      showConfirmButton: true,
+      showCancelButton: true,
       onConfirm: () => {
-        this.confirm();
+        this.finish(true);
       },
       onCancel: () => {
-        this.data?.handler.cancel();
-        this.alreadyResolved = true;
-        this.controller.close();
+        this.finish(false);
       },
-      aboutToClose: () => {
-        if (this.alreadyResolved) return;
-        this.data?.handler.cancel();
+      onClose: () => {
+        this.finish(false);
       }
     }) {
       Column({ space: standardSpacing }) {
-        Text(`Host: ${this.data?.host}`).attributeModifier(new MooTextModifier()).width('100%').padding({ left: standardSpacing * 0.5, right: standardSpacing * 0.5 });
-        Text(`Realm: ${this.data?.realm}`).attributeModifier(new MooTextModifier()).width('100%').padding({ left: standardSpacing * 0.5, right: standardSpacing * 0.5 });
+        Text(`Host: ${(this.request.param as OnHttpAuthRequestEvent).host}`).attributeModifier(new MooTextModifier()).width('100%').padding({ left: standardSpacing * 0.5, right: standardSpacing * 0.5 });
+        Text(`Realm: ${(this.request.param as OnHttpAuthRequestEvent).realm}`).attributeModifier(new MooTextModifier()).width('100%').padding({ left: standardSpacing * 0.5, right: standardSpacing * 0.5 });
         MooTextInputV2({
           type: InputType.USER_NAME,
-          text: this.username,
-          myId: this.usernameInputId,
+          text: this.request.username,
+          myId: `WoofHttpAuth_username_${this.request.id}`,
           placeholder: $r('app.string.General_username'),
           onChange: (value) => {
-            if (this.data) {
-              this.username = value;
-            }
+            this.request.username = value;
           },
           onSubmit: () => {
-            focusControl.requestFocus(this.passwordInputId);
+            focusControl.requestFocus(`WoofHttpAuth_password_${this.request.id}`);
           }
         });
         MooTextInputV2({
           type: InputType.Password,
-          text: this.password,
-          myId: this.passwordInputId,
+          text: this.request.password,
+          myId: `WoofHttpAuth_password_${this.request.id}`,
           placeholder: $r('app.string.General_password'),
           onChange: (value) => {
-            if (this.data) {
-              this.password = value;
-            }
+            this.request.password = value;
           },
           onSubmit: () => {
-            this.confirm();
+            this.finish(true);
           }
         });
-      }
-      .padding(standardSpacing)
-      .onAppear(() => {
-        focusControl.requestFocus(this.usernameInputId);
-      });
+      }.padding(standardSpacing);
     };
   }
 
-  confirm() {
-    this.data?.handler.confirm(this.username, this.password);
-    this.alreadyResolved = true;
-    this.controller.close();
-  }
-}
-
-@CustomDialog
-export struct WoofHttpAuthDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofHttpAuthPanel({ controller: this.controller, myUi: this.myUi });
+  finish(confirm: boolean) {
+    if (this.request.resolved) {
+      return;
+    }
+    this.request.resolved = true;
+    const data = this.request.param as OnHttpAuthRequestEvent;
+    if (confirm) {
+      data.handler.confirm(this.request.username, this.request.password);
+    } else {
+      data.handler.cancel();
+    }
+    this.myUi.myWebDialog.remove(this.request.id);
   }
 }

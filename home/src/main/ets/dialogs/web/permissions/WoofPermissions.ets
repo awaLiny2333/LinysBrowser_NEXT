@@ -13,46 +13,40 @@ import { protectedResourcesWebPermission, standardSpacing, WebPermissionOption }
 import { defaultAnimation } from "../../../components/settings";
 import { meowTabInfo } from "../../../hosts/app/tabs/classes/meowTabInfo";
 import { persistDomainWebPermission } from "../../../hosts/app/tabs/scripts/permissions";
+import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
-import { WoofUniFrame } from "../../WoofUniFrame";
+import { WoofWebCardFrame } from "../../WoofWebCardFrame";
 
 @ComponentV2
-struct WoofPermissionsPanel {
-  @Param @Require controller: CustomDialogController;
+export struct WoofPermissionsCard {
+  @Param @Require request: meowWebDialogRequest;
   @Param @Require myUi: meowUiHost;
-  // Info
-  data: OnPermissionRequestEvent | undefined;
-  tabInfo: meowTabInfo | undefined;
-  @Local desc: string[] = [];
-  @Local allowed: string[] = [];
-  @Local denied: string[] = [];
+
+  get data(): OnPermissionRequestEvent {
+    return (this.request.param as [OnPermissionRequestEvent, meowTabInfo])[0];
+  }
+
+  get tabInfo(): meowTabInfo {
+    return (this.request.param as [OnPermissionRequestEvent, meowTabInfo])[1];
+  }
 
   aboutToAppear(): void {
-    const req = this.myUi.myDialog.lastRequest;
-    if (req) {
-      this.data = (req.param as [OnPermissionRequestEvent, meowTabInfo])[0];
-      this.tabInfo = (req.param as [OnPermissionRequestEvent, meowTabInfo])[1];
-      if (this.data) {
-        this.desc = this.parsePermissionReq(this.data);
-      }
+    if (!this.request.permissionsInitialized) {
+      this.parsePermissionReq(this.data);
+      this.request.permissionsInitialized = true;
     }
   }
 
   build() {
-    WoofUniFrame({
-      controller: this.controller, title: $r('app.string.WebPermissions_title'), myUi: this.myUi,
-      aboutToClose: () => {
-        if (this.desc.length > 0) {
-          // Throw all remainings into denied
-          this.denied.push(...this.desc);
-          this.desc = [];
-          this.checkSubmit();
-        }
+    WoofWebCardFrame({
+      title: $r('app.string.WebPermissions_title'),
+      onClose: () => {
+        this.cancel();
       }
     }) {
       Column({ space: standardSpacing * 0.75 }) {
-        Text(this.data?.request.getOrigin()).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 0.5).opacity(0.75);
-        Repeat(this.desc)
+        Text(this.data.request.getOrigin()).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 0.5).opacity(0.75);
+        Repeat(this.request.remainingPermissions)
           .each((item: RepeatItem<string>) => {
             UniContentCard({ space: standardSpacing }) {
               Text($r('app.string.WebPermissions_desc_'.concat(item.item))).attributeModifier(new MooTextModifier()).width('100%').padding(standardSpacing * 0.25);
@@ -62,9 +56,9 @@ struct WoofPermissionsPanel {
                   text: $r('app.string.General_allow'),
                   needDoubleConfirm: true,
                   clickAction: () => {
-                    this.allowed.push(item.item);
+                    this.request.allowedPermissions.push(item.item);
                     animateToImmediately(defaultAnimation(), () => {
-                      this.desc.splice(item.index, 1);
+                      this.request.remainingPermissions.splice(item.index, 1);
                     });
                     this.checkSubmit();
                   }
@@ -73,9 +67,9 @@ struct WoofPermissionsPanel {
                   text: $r('app.string.General_deny'),
                   needDoubleConfirm: true,
                   clickAction: () => {
-                    this.denied.push(item.item);
+                    this.request.deniedPermissions.push(item.item);
                     animateToImmediately(defaultAnimation(), () => {
-                      this.desc.splice(item.index, 1);
+                      this.request.remainingPermissions.splice(item.index, 1);
                     });
                     this.checkSubmit();
                   }
@@ -87,9 +81,9 @@ struct WoofPermissionsPanel {
                   text: $r('app.string.General_allow_persisted'),
                   needDoubleConfirm: true,
                   clickAction: () => {
-                    this.allowed.push(item.item);
+                    this.request.allowedPermissions.push(item.item);
                     animateToImmediately(defaultAnimation(), () => {
-                      this.desc.splice(item.index, 1);
+                      this.request.remainingPermissions.splice(item.index, 1);
                     });
 
                     // Persistence
@@ -103,9 +97,9 @@ struct WoofPermissionsPanel {
                   text: $r('app.string.General_deny_persisted'),
                   needDoubleConfirm: true,
                   clickAction: () => {
-                    this.denied.push(item.item);
+                    this.request.deniedPermissions.push(item.item);
                     animateToImmediately(defaultAnimation(), () => {
-                      this.desc.splice(item.index, 1);
+                      this.request.remainingPermissions.splice(item.index, 1);
                     });
 
                     // Persistence
@@ -154,46 +148,59 @@ struct WoofPermissionsPanel {
     persistDomainWebPermission(this.data?.request.getOrigin(), permissionType, option);
   }
 
+  /**
+   * Closing the card denies whatever is still pending.
+   */
+  cancel() {
+    if (this.request.resolved) {
+      return;
+    }
+    if (this.request.remainingPermissions.length > 0) {
+      // Throw all remainings into denied
+      this.request.deniedPermissions.push(...this.request.remainingPermissions);
+      this.request.remainingPermissions = [];
+      this.checkSubmit();
+    }
+  }
+
   async checkSubmit() {
-    if (this.desc.length > 0) {
+    if (this.request.remainingPermissions.length > 0) {
       // Not yet.
       return;
     }
-    // Remember
-    for (const per of this.allowed) {
-      if (!(this.tabInfo!.allowedWebPermissions.includes(per))) {
-        this.tabInfo!.allowedWebPermissions.push(per);
-      }
+    if (this.request.resolved) {
+      return;
     }
-    // Request permissions from system
-    await requestUserPermissionFromProtectedResourceTypes(this.getUIContext().getHostContext() as common.UIAbilityContext, this.allowed);
-    // Submit
-    this.data?.request.grant(this.allowed);
-    meow(`Granted: [${this.allowed}], denied: [${this.denied}]`, 'WoofPermissions][checkSubmit', meowLevel.WARN);
-    this.controller.close();
+    this.request.resolved = true;
+
+    try {
+      // Remember
+      for (const per of this.request.allowedPermissions) {
+        if (!this.tabInfo.allowedWebPermissions.includes(per)) {
+          this.tabInfo.allowedWebPermissions.push(per);
+        }
+      }
+      // Request permissions from system
+      await requestUserPermissionFromProtectedResourceTypes(this.getUIContext().getHostContext() as common.UIAbilityContext, this.request.allowedPermissions);
+      // Submit
+      this.data.request.grant(this.request.allowedPermissions);
+      meow(`Granted: [${this.request.allowedPermissions}], denied: [${this.request.deniedPermissions}]`, 'WoofPermissions][checkSubmit', meowLevel.WARN);
+    } catch (e) {
+      meow(`Failed to submit web permissions: ${e}`, 'WoofPermissions][checkSubmit', meowLevel.ERROR);
+    } finally {
+      this.myUi.myWebDialog.remove(this.request.id);
+    }
   }
 
   parsePermissionReq(event: OnPermissionRequestEvent) {
-    const p: string[] = [];
     for (const permission of event.request.getAccessibleResource()) {
-      if (this.tabInfo!.allowedWebPermissions.includes(permission)) {
-        this.allowed.push(permission);
-      } else if (this.tabInfo!.autoDenyWebPermissions.includes(permission)) {
-        this.denied.push(permission);
+      if (this.tabInfo.allowedWebPermissions.includes(permission)) {
+        this.request.allowedPermissions.push(permission);
+      } else if (this.tabInfo.autoDenyWebPermissions.includes(permission)) {
+        this.request.deniedPermissions.push(permission);
       } else {
-        p.push(permission); // Push to ask if not remembered to allow
+        this.request.remainingPermissions.push(permission); // Push to ask if not remembered to allow
       }
     }
-    return p;
-  }
-}
-
-@CustomDialog
-export struct WoofPermissionsDialog {
-  controller: CustomDialogController;
-  @Require myUi: meowUiHost;
-
-  build() {
-    WoofPermissionsPanel({ controller: this.controller, myUi: this.myUi });
   }
 }

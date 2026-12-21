@@ -1,12 +1,15 @@
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 
 /**
- * The dialog manager that records dialogs.
+ * The global dialog manager that records dialogs.
  *
- * Works together with MeowPlaceForDialogs, the one and only component that holds dialogs at one place.
+ * Works together with MeowPlaceForDialogs, the one and only component that holds global dialogs at one place.
  * MeowPlaceForDialogs monitors property lastRequest of this class and reacts when there is a new request of a dialog.
  *
- * ALL DIALOGS SHOULD BE SUMMONED THROUGH requestDialog()!!
+ * Web-originated dialogs (alert, SSL, permissions, etc.) are not summonable through this manager:
+ * they must answer a live ArkWeb event and are queued per window by meowWebDialogManager instead.
+ *
+ * ALL GLOBAL DIALOGS SHOULD BE SUMMONED THROUGH requestDialog()!!
  *
  * @see entry/src/main/ets/components/parts/MeowPlaceForDialogs.ets
  * @see entry/src/main/ets/hosts/env/scripts/dialog.ets
@@ -131,10 +134,12 @@ const OPEN_DIALOG_REQUEST_TYPE_VALUES = [
   'KEY_SHORTCUTS', 'KEY_SHORTCUTS_PICKER', 'BUTTONS', 'HISTORY',
   'COOKIES', 'FAULTLOGS', 'UPDATES', 'CREDITS', 'QUICK_UA',
   'QUICK_SE', 'QR', 'DOWNLOADS', 'DOWNLOAD_ASK', 'SCRATCHING_BOARD',
-  'JUMP', 'ALERT', 'PROMPT', 'CONFIRM', 'SSL_ERROR', 'WEB_PERMISSIONS',
-  'SCREEN_CAPTURE', 'WEB_GEOLOCATION', 'HTTP_AUTH', 'ZONES', 'PIN_SHORTCUT',
+  'JUMP', 'ZONES', 'PIN_SHORTCUT',
   'WEB_STORAGE', 'SCAN', 'PERMISSIONS_MANAGE'
 ];
+// ALERT, CONFIRM, PROMPT, SSL_ERROR, WEB_PERMISSIONS, SCREEN_CAPTURE,
+// WEB_GEOLOCATION and HTTP_AUTH are intentionally absent: they need a live
+// Web event and are queued by meowWebDialogManager instead of the global system.
 
 /**
  * Checks if a string value is a dialog request type (openDialogRequestType).
