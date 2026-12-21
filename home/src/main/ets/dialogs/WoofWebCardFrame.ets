@@ -6,11 +6,11 @@ import { meowThemeColorType, mooTextType, standardSpacing } from '../components/
 import { getColor, isPreferRightHand, useEffects } from '../components/settings';
 
 /**
- * Frame for a card in the in-web dialog list.
+ * Frame for a card in the dialog list inside the web area.
  *
- * It intentionally has no CustomDialogController: web cards live in the page
- * tree, can be stacked and recycled by a List, and close through callbacks
- * instead of a window-level dialog controller.
+ * It has no CustomDialogController: web cards are normal components in the page
+ * tree, are stacked in a List, and close by calling the callbacks passed to
+ * this component instead of a window-level dialog controller.
  */
 @ComponentV2
 struct WoofWebCardFrame {

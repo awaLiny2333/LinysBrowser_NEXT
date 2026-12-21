@@ -141,7 +141,7 @@ struct MeowWeb {
           return this.pk.requestLoad(event);
         })
         .onPermissionRequest((event) => {
-          this.pk.requestWebPermissions(event, this.getUIContext().getHostContext() as common.UIAbilityContext);
+          this.pk.requestProtectedResources(event, this.getUIContext().getHostContext() as common.UIAbilityContext);
         })
         .onScreenCaptureRequest((event) => {
           this.pk.requestScreenCapture(event);

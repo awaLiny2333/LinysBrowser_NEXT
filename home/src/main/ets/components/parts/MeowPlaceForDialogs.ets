@@ -37,7 +37,7 @@ import lazy { localMessage, meowAppMessageType } from '../../hosts/system/window
 /**
  * A place for global (window-level) dialogs.
  * Cooperates with meowDialogManager class.
- * Web-originated dialogs live in MeowWebDialogLayer instead.
+ * Web-originated dialogs are shown by MeowWebDialogLayer instead.
  */
 @ComponentV2
 struct MeowPlaceForDialogs {

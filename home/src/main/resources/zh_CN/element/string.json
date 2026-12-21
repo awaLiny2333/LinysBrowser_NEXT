@@ -1085,23 +1085,23 @@
       "value": "SSL 错误警告！要继续访问吗？"
     },
     {
-      "name": "WebPermissions_title",
+      "name": "ProtectedResources_title",
       "value": "权限申请！"
     },
     {
-      "name": "WebPermissions_desc_TYPE_MIDI_SYSEX",
+      "name": "ProtectedResources_desc_TYPE_MIDI_SYSEX",
       "value": "󰂬  MIDI SYSEX"
     },
     {
-      "name": "WebPermissions_desc_TYPE_VIDEO_CAPTURE",
+      "name": "ProtectedResources_desc_TYPE_VIDEO_CAPTURE",
       "value": "󰑛  视频捕获，例如相机"
     },
     {
-      "name": "WebPermissions_desc_TYPE_AUDIO_CAPTURE",
+      "name": "ProtectedResources_desc_TYPE_AUDIO_CAPTURE",
       "value": "󰀆  音频捕获，例如麦克风"
     },
     {
-      "name": "WebPermissions_desc_TYPE_SENSOR",
+      "name": "ProtectedResources_desc_TYPE_SENSOR",
       "value": "󰊢  传感器，例如加速度传感器"
     },
     {

@@ -4,7 +4,7 @@ import lazy { WoofPromptCard } from '../../dialogs/web/window/WoofPrompt';
 import lazy { WoofHttpAuthCard } from '../../dialogs/web/misc/WoofHttpAuth';
 import lazy { WoofSslErrorCard } from '../../dialogs/web/misc/WoofSslError';
 import lazy { WoofWebGeolocationCard } from '../../dialogs/web/permissions/WoofLocation';
-import lazy { WoofPermissionsCard } from '../../dialogs/web/permissions/WoofPermissions';
+import lazy { WoofProtectedResourcesCard } from '../../dialogs/web/permissions/WoofProtectedResources';
 import lazy { WoofRequestScreenCaptureCard } from '../../dialogs/web/permissions/WoofRequestScreenCapture';
 import { meowWebDialogRequest } from '../../hosts/system/dialogs/classes/meowWebDialogManager';
 import { openDialogRequestType } from '../../hosts/system/dialogs/classes/meowDialogManager';
@@ -14,11 +14,13 @@ import { standardSpacing } from '../constants';
 import { defaultAnimation } from '../settings';
 
 /**
- * Displays the current tab's pending web dialogs in front of the web area.
+ * Displays the current tab's web dialogs that have not been handled yet over the
+ * web area.
  *
- * The cards use in-tree components instead of CustomDialog, so the browser
- * chrome outside the web frame stays usable. A scrim dims only the web area;
- * the queue itself is per window and this layer only shows the current tab.
+ * The cards are normal components in the page tree, not CustomDialog instances,
+ * so the title bar and side area outside the web frame stay usable. A
+ * semi-transparent black layer dims only the web area; the queue is kept per
+ * window and this layer shows only the current tab's requests.
  */
 @ComponentV2
 export struct MeowWebDialogLayer {
@@ -47,39 +49,36 @@ export struct MeowWebDialogLayer {
 
       Stack({ alignContent: Alignment.Center }) {
         List({ space: standardSpacing }) {
-          Repeat(this.visibleRequests)
-            .each((item: RepeatItem<meowWebDialogRequest>) => {
-              ListItem() {
-                if (item.item.target == openDialogRequestType.ALERT) {
-                  WoofAlertCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.CONFIRM) {
-                  WoofConfirmCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.PROMPT) {
-                  WoofPromptCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.SSL_ERROR) {
-                  WoofSslErrorCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.WEB_PERMISSIONS) {
-                  WoofPermissionsCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.SCREEN_CAPTURE) {
-                  WoofRequestScreenCaptureCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.WEB_GEOLOCATION) {
-                  WoofWebGeolocationCard({ request: item.item, myUi: this.myUi });
-                } else if (item.item.target == openDialogRequestType.HTTP_AUTH) {
-                  WoofHttpAuthCard({ request: item.item, myUi: this.myUi });
-                }
+          ForEach(this.visibleRequests, (item: meowWebDialogRequest) => {
+            ListItem() {
+              if (item.target == openDialogRequestType.ALERT) {
+                WoofAlertCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.CONFIRM) {
+                WoofConfirmCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.PROMPT) {
+                WoofPromptCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.SSL_ERROR) {
+                WoofSslErrorCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.PROTECTED_RESOURCES) {
+                WoofProtectedResourcesCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.SCREEN_CAPTURE) {
+                WoofRequestScreenCaptureCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.WEB_GEOLOCATION) {
+                WoofWebGeolocationCard({ request: item, myUi: this.myUi });
+              } else if (item.target == openDialogRequestType.HTTP_AUTH) {
+                WoofHttpAuthCard({ request: item, myUi: this.myUi });
               }
-              .opacity(item.item.appeared ? 1 : 0)
-              .animation(defaultAnimation())
-              .onAppear(() => {
-                if (!item.item.appeared) {
-                  animateToImmediately(defaultAnimation(), () => {
-                    item.item.appeared = true;
-                  });
-                }
-              });
-            })
-            .key((item) => item.id)
-            .virtualScroll();
+            }
+            .opacity(item.appeared ? 1 : 0)
+            .animation(defaultAnimation())
+            .onAppear(() => {
+              if (!item.appeared) {
+                animateToImmediately(defaultAnimation(), () => {
+                  item.appeared = true;
+                });
+              }
+            });
+          }, (item: meowWebDialogRequest) => item.id);
         }
         .width('100%')
         .constraintSize({ maxWidth: 420, maxHeight: '100%' })

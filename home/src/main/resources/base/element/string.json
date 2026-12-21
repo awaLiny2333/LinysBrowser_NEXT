@@ -1085,23 +1085,23 @@
       "value": "SSL Error Warning! Proceed?"
     },
     {
-      "name": "WebPermissions_title",
+      "name": "ProtectedResources_title",
       "value": "Permission requests!"
     },
     {
-      "name": "WebPermissions_desc_TYPE_MIDI_SYSEX",
+      "name": "ProtectedResources_desc_TYPE_MIDI_SYSEX",
       "value": "󰂬  MIDI SYSEX"
     },
     {
-      "name": "WebPermissions_desc_TYPE_VIDEO_CAPTURE",
+      "name": "ProtectedResources_desc_TYPE_VIDEO_CAPTURE",
       "value": "󰑛  Video capture, e.g. the camera"
     },
     {
-      "name": "WebPermissions_desc_TYPE_AUDIO_CAPTURE",
+      "name": "ProtectedResources_desc_TYPE_AUDIO_CAPTURE",
       "value": "󰀆  Audio capture, e.g. the microphone"
     },
     {
-      "name": "WebPermissions_desc_TYPE_SENSOR",
+      "name": "ProtectedResources_desc_TYPE_SENSOR",
       "value": "󰊢  Sensors, e.g. the accelerometer"
     },
     {

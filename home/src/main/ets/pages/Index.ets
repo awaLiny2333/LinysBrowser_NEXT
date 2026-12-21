@@ -84,7 +84,7 @@ struct Index {
             if (this.myUi.myTabs.currentNode && this.myUi.myTabs.currentTab?.url) {
               NodeContainer(this.myUi.myTabs.currentNode);
             }
-            // Web dialogs stay inside the web frame instead of using global CustomDialogs.
+            // Web dialogs are shown inside the web frame by MeowWebDialogLayer instead of using global CustomDialogs.
             MeowWebDialogLayer({ myUi: this.myUi });
             // Progress bar
             MooProgress({ show: (this.myUi.myTabs.currentTab?.progress || -1) > 0, percentage: (this.myUi.myTabs.currentTab?.progress || -1) });

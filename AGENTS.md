@@ -8,7 +8,7 @@
 
 一个 HarmonyOS NEXT 浏览器。关键词：
 
-- **单页**：唯一页面 `pages/Index.ets`，无 Router/Navigation；设置、书签、历史、下载、权限设置等仍是 `@CustomDialog`；Web 页面来源的 alert/SSL/权限/定位/录屏/HTTP Auth 改为 web 区域内的卡片列表。
+- **单页**：唯一页面 `pages/Index.ets`，无 Router/Navigation；设置、书签、历史、下载、权限设置等仍是 `@CustomDialog`；Web 页面来源的 alert/confirm/prompt/SSL/权限/定位/录屏/HTTP Auth 改为 web 区域内的卡片列表。
 - **V2**：全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；无 V1 装饰器；无 Redux/ViewModel/DI。
 - **Host 中心**：`@ObservedV2` host 持有状态与业务方法；UI 直接读 host 字段；`meowUiHost` 管单窗口，`meowAppHost` 管跨窗口。
 - **每 tab 独立 Web**：`BuilderNode` + `NodeController` 包一个 `<Web>`；只把当前 tab 的节点挂进 `NodeContainer`。
@@ -140,7 +140,7 @@ Index（唯一页面）
 
 - 窗口 ID `meow_<hex时间戳>_<uuid>`；`newOrCallWindow(context, id?, zoneAlias?)` 发起新窗口；**新窗口只传 `instanceKey`/`zoneAlias`，不传 URL/meowTarget**。
 - Zone = 整个窗口的持久化标签组（`filesDir/zones/<alias>`），同 alias 只开一个；`enZone`/`deZone` 通过移动目录切换；打开已有 Zone 复用其窗口。Zone 打开时**始终恢复自身标签，忽略 `start_up_option`**；空 Zone 保持空窗口；首窗为 Zone 时跳过 continues 接管/清空。
-- 关闭：Zone 永远保留；普通窗口仅“最后关闭且启动项为 `continue`”保留；多窗口先关闭的普通窗口标签集直接删除；普通首窗只认领 `continues/` 第一个目录并删其余。
+- 关闭：Zone 永远保留；普通窗口仅“最后关闭且启动项为 `continue`”保留；多窗口先关闭的普通窗口标签集直接删除；普通首窗只把 `continues/` 第一个目录作为本窗口目录，并删除其余。
 - 焦点：`windowFocusHistory` → `lastFocusedWindowId`；`requestDialogOnMostRecent`、通知/外链路由依赖它。
 - 2in1 直接强制 `freeWindow=true`；其他设备读 `window_pcmode_switch_status` + 监听。自由窗口 decor 高 52、底部 avoid 0。
 - 关闭清理：`onWindowStageWillDestroy` 按 `windowStage` 匹配 `myUi`，off 监听、清 windowIds、调用 async `reportWindowClose()`（未 await；AppStorage remove 在 `await removeDir` 之后）。窗口在 `onLoadContent` 前销毁可能找不到 `myUi` 而泄漏。
@@ -258,7 +258,7 @@ Index（唯一页面）
 - `onControllerAttached`：UA、广告拦截、错误页、ITP、下载委托、`restoreWebState()`。
 - 睡眠：`meowTabInfo.requestSleep()` 先置 `sleepPending=true`，用 try/finally 覆盖异步保存与销毁，finally 必清；完成后由 `controller/node` 为空表示已睡眠，`restoringWebState=true`。`loadOnCurrentTab` 对 `controller` 为空或 `sleepPending` 的当前标签新建标签。`meowTabsBunch.requestSleep(idx)` 若睡当前标签则在完成后延迟 `switchTo(undefined)`，并用同一个标签身份 + controller 仍为空校验，避免清掉期间新开/切换/唤醒的当前标签。睡眠状态只在内存。
 - 关闭：`closeTab` 删 WebState、dispose 节点，切最后一个标签或 undefined。
-- 跨窗口拖标签：`dataTunnelForTabs` + `UnifiedData`；接收窗口 splice 源 tab 并 switch。复用原窗口 `BuilderNode`/`WebviewController`，是待真机验证点；未结算的 Web 弹窗通过 `myWebDialog.transferForTab(tab, destination)` 随 tab 迁移到目标窗口队列。
+- 跨窗口拖标签：`dataTunnelForTabs` + `UnifiedData`；接收窗口 splice 源 tab 并 switch。复用原窗口 `BuilderNode`/`WebviewController`，是待真机验证点；Web 弹窗请求（含异步处理中的）通过 `myWebDialog.transferForTab(tab, destination)` 随 tab 迁移到目标窗口队列。
 - 弹窗：JS `window.open` 非 alert → 预建 controller 打开新 tab；alert → 标签内 `MooSoloWeb` overlay；`onWindowExit` 关标签/隐藏弹窗。Web 页面来源的 alert/confirm/prompt/SSL/权限/定位/录屏/HTTP Auth 走 `myWebDialog` 队列并在 `MeowWebDialogLayer` 内展示；`JUMP`、`DOWNLOAD_ASK` 仍走全局。
 
 **WebState 与目录**
@@ -287,14 +287,14 @@ Index（唯一页面）
 - Cookie/隐私：第三方 Cookie、ITP、Cookie 查看/清空、WebStorage 管理、缓存统计/清理。
 - 内容控制：按站点/全站 JS、图片、强制深色；AdBlock + 例外站 + EasyList。
 - **设置分层**：`AdsBlockManager.setAdsBlockRules()` 解析后的规则持久化（正常冷启动无需重设），域名例外列表不持久化；`enableAdsBlock`/ITP/下载委托是每个 Web 实例的运行时状态；`enableAdsBlock` 仅 release 包生效；自定义规则以 `replace=true` 应用（有意不使用内置规则）。
-- 权限（MIDI/视频/音频/传感器/SSL/定位/截屏）按域 `P/D/A` 策略；支持本次/永久允许或拒绝；MIDI 未申请系统权限。
+- Protected Resources（MIDI/视频/音频/传感器）和 Extra Policies（SSL/定位/录屏）按域 `P/D/A` 策略；支持本次/永久允许或拒绝；MIDI 未申请系统权限。
 - 认证：HTTP Basic Auth、客户端证书（系统选择）、UKey PIN（系统弹窗）。
 - JS 交互：alert/confirm/prompt、window.open、页内查找、右键菜单（链接/文本/图片预览、二维码、搜索、复制、访问、保存）；右键菜单受 settings[16] 控制，关闭时回退系统默认菜单。
-- 文件上传：由 ArkWeb 默认文件选择器兜底，无需自定义 `onShowFileSelector`；功能正常。
+- 文件上传：由 ArkWeb 默认文件选择器处理，无需自定义 `onShowFileSelector`；功能正常。
 - 媒体/下载：媒体播放、HTML5 全屏、下载委托、后台任务通知。
 - 工具：缩放（AIPageCommand + Ctrl +/-）、打印、MHT 归档、桌面快捷方式（favicon 三层回退）。
 - 安全：`mixedMode(All)`、`fileAccess/databaseAccess/domStorageAccess/geolocationAccess/multiWindowAccess` 均硬编码 true；边界主要靠权限弹窗与协议拦截。
-- 对话桥接：Web 事件 `myUi.myWebDialog.requestOpen(type, param, this)`；`param` 常为事件对象/元组，卡片里强转；关闭/取消/标签销毁时回答 ArkWeb handler（`handleCancel`/`deny`/`grant([])` 等）。`JUMP`、`DOWNLOAD_ASK` 仍用 `requestDialog`。
+- 对话桥接：Web 事件 `myUi.myWebDialog.requestOpen(type, param, this, origin, domain)`；`param` 常为事件对象/元组，卡片里强转；关闭/取消/标签销毁时调用 ArkWeb 回调（`handleCancel`/`deny`/`grant([])` 等）。`JUMP`、`DOWNLOAD_ASK` 仍用 `requestDialog`。
 
 ## 8. 数据与持久化
 
@@ -360,30 +360,41 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **Web 来源弹窗（web 区域内队列）**
 
+术语：**Protected Resources** 指 MIDI、视频、音频、传感器四项；**Extra Policies** 指 SSL、定位、录屏三项；两者合称 **Web Permissions**。
+
 ```
 meowTabInfo Web 回调
- → myUi.myWebDialog.requestOpen(type, param, this)
+ → myUi.myWebDialog.requestOpen(type, param, this, origin, domain)
  → meowWebDialogManager.requests（每窗口，按到达倒序）
  → MeowWebDialogLayer（Index web Stack 内，只显示 currentTab 的请求）
  → WoofXxxCard（无 CustomDialogController，WoofWebCardFrame）
- → 自己回答 ArkWeb handler + manager.remove(id)
+ → 确认/允许路径调用 ArkWeb 回调；X/Cancel/Back/Esc 走 request.dismissFromUser() → manager.dismissFromUser
+ → 完成后 request.removeFromQueue()
 ```
 
-- 迁移范围：ALERT/CONFIRM/PROMPT/SSL_ERROR/WEB_PERMISSIONS/SCREEN_CAPTURE/WEB_GEOLOCATION/HTTP_AUTH；JUMP、DOWNLOAD_ASK 仍在全局；`MooSoloWeb` 仍无这些 Web 回调。
-- `meowWebDialogRequest` 保存每个请求的参数和需要跨 List 回收的 UI 状态（prompt 文本、HTTP Auth、权限选择）；`resolved`/`cancelForTab` 做单次结算；`aboutToDisappear` 不结算。请求 id 为进程级自增，保证跨窗口迁移后 key/结算仍唯一。
-- `MeowWebDialogLayer` 放在 `Index` web Stack 的 `NodeContainer` 后；只用 web 区域遮罩压暗（不覆盖标题/侧栏），卡片列表居中且外侧只留一个 `standardSpacing`；`List`+`Repeat`+`key`+`virtualScroll`，List 视口用 `defaultRoundedRadius` 裁剪圆角；卡片在 `WoofWebCardFrame` 内，标题栏始终有 ×；卡片根节点 `clip(true)` 保证子背景不溢出圆角。队列增删用 `animateToImmediately(defaultAnimation(), ...)` 包裹；层按 `show` 控制 opacity，卡片按 `request.appeared` 在 `onAppear` 中用 `animateToImmediately` 淡入。
-- 生命周期：`onClose`/`requestSleep` 调 `cancelForTab`；跨窗口拖拽在 `receiveTabFromMyAppTunnel` 中调 `transferForTab`，不取消；`reportWindowClose` 调 `cancelAll`；返回键在全局对话框之后调 `closeTopForTab(currentTab)`。当前 tab 的卡片随 tab 切换隐藏/显示，但请求不丢。
+- 迁移范围：ALERT/CONFIRM/PROMPT/SSL_ERROR/PROTECTED_RESOURCES/SCREEN_CAPTURE/WEB_GEOLOCATION/HTTP_AUTH；JUMP、DOWNLOAD_ASK 仍在全局；`MooSoloWeb` 仍无这些 Web 回调。
+- `meowWebDialogRequest` 保存每个请求的参数、`origin`（发起请求的页面或 frame 来源）、`domain`（origin 的域名；只由传入值或 origin 推导，不回退到当前 tab；无法推导时为空），以及需要跨 tab 切换/窗口移动保留的 UI 状态（prompt 文本、HTTP Auth、Protected Resources 选择）。`origin` 用于卡片显示、Web Permissions 规则匹配与持久化；`domain` 用于确定 Web Permissions 状态与持久化归属。`removeFromQueue()` 和 `dismissFromUser()` 都通过 `tab.myUi` 定位 tab 当前所属窗口的队列，跨窗口迁移后仍能正确移除/关闭。`resolved` 表示卡片或 manager 已经开始处理，防止再次调用 ArkWeb 回调（异步调用未完成时也为 true），不是“ArkWeb 回调已经调用”；`cancelled` 由 manager 取消请求时设置，异步 Protected Resources/定位代码在回调前检查它。`aboutToDisappear` 不调用 ArkWeb 回调。请求 id 为进程级自增，保证跨窗口迁移后 key/移除仍唯一。
+- 完成路径：用户主动关闭（X/Cancel/Back/Esc）统一走 `request.dismissFromUser()` → 所属窗口 `manager.dismissFromUser(id)`。Protected Resources 卡片在全部项已选择后调用 `meowTabInfo.completeProtectedResourceRequest`（内部会请求系统权限、`grant(allowed)`，失败时调用 `grant([])`）；若关闭时仍有剩余项，manager 用 `getAllowedProtectedResourcesFor(origin, domain)` 重判剩余项：允许的转入 allowed，其余转入 denied，再调用 `completeProtectedResourceRequest`，随后移除。其余类型使用原来的取消回调。tab 关闭/睡眠/窗口关闭走 `cancelForTab`/`cancelAll`：尚未开始处理的 protected-resource 请求调用 `grant([])`，已经开始处理的请求只移除，异步操作完成后根据 `cancelled` 不再调用旧的 ArkWeb 回调。`closeTopForTab` 遇到顶部请求正在处理（`resolved`）时直接返回 true，不继续传递返回键，也不会跳过它去关下一张。
+- Protected Resources 请求到达时先用 `classifyProtectedResources` 分类；只有 `remainingProtectedResources` 非空才入队，并直接把 allowed/denied/remaining 快照写入 request。`WoofProtectedResourcesCard` 只显示这些 remaining 项，不在 `aboutToAppear` 重新分类或自动完成；排队期间设置变化不会重新分类已入队请求。卡片尚未挂载就被 Back/Esc 关闭时，`dismissFromUser` 用 `getAllowedProtectedResourcesFor(origin, domain)` 重判剩余项：允许的转入 allowed，其余转入 denied，因此已允许项不会丢失。卡片自身完成路径用 `request.removeFromQueue()`；用户关闭走 `request.dismissFromUser()` → `manager.dismissFromUser(id)`，由 manager 处理并移除；两者都通过 `tab.myUi` 定位当前所属窗口队列，跨窗口迁移后也能正确处理。
+- 请求不随顶层页面跨域导航自动取消：旧页面的卡片继续留在队列里，直到用户处理或 tab 关闭/睡眠/窗口关闭。卡片操作使用请求自身的 `origin` / `domain`，ArkWeb 回调始终调用原事件对象（`event.request.grant` / `event.geolocation.invoke` / `event.handler.*`），持久化写到请求 `domain`（通过 origin 匹配/日志）。只有请求 `domain` 非空且与当前 `tab.domain` 相同时才更新当前 tab 的内存 session 列表（`allowedProtectedResources`/`autoDenyProtectedResources` 与 SSL/定位/录屏 extra policies），旧页面请求不会污染新页面。请求 `domain` 为空（origin 为 `"null"` 或无法解析）时，不匹配当前页内存、不更新 session、不持久化；只按该 origin 的持久化规则分类（读不到就视为无规则），用户选择只回答本次 ArkWeb 回调。
+- Protected Resources 分类在 `requestProtectedResources` 收到事件时通过 `classifyProtectedResources` 完成：请求 domain 非空且与当前 tab 相同时使用内存 session 列表，否则读取请求 origin 的持久化规则；`dismissFromUser` 重分类剩余项时使用 `getAllowedProtectedResourcesFor`，同样按请求 domain 取状态。`requestProtectedResources` 的自动直授和 `getAllowedProtectedResourcesFor` 按请求 origin/domain 判断；SSL/定位/录屏通过 `getWebExtraPoliciesFor` 按请求 origin/domain 读取 Extra Policies；`onProgressChange` 仅在顶层 domain 变化时、`onPageEndLoadFinished` 每次都会为当前页重新加载 Protected Resources 与 Extra Policies，但不会取消其他页面的请求。
+- Web Permissions 纯函数集中在 `hosts/app/tabs/scripts/permissions.ets`：`readWebProtectedResourcesSettings`、`readWebExtraPoliciesSettings`、`classifyProtectedResources`、`getAllowedProtectedResourcesFor`、`getWebExtraPoliciesFor`、`rememberProtectedResource`、`denyProtectedResourceRequest`；`meowTabInfo` 只保留 tab 状态字段、事件入口（`requestProtectedResources`、`requestSslError`、`requestGeolocation`、`requestScreenCapture`）、`reloadWebPermissionSettings` 和 `completeProtectedResourceRequest`。
+- `MeowWebDialogLayer` 放在 `Index` web Stack 的 `NodeContainer` 后；只用 web 区域遮罩压暗（不覆盖标题/侧栏），卡片列表居中且外侧只留一个 `standardSpacing`；`List`+`ForEach`+key，**不使用 Repeat/virtualScroll**（全量加载模式下 Repeat 仍会把旧节点更新给新键值，可能跳过 `aboutToAppear`；ForEach 会为新键创建新组件），List 视口用 `defaultRoundedRadius` 裁剪圆角；卡片在 `WoofWebCardFrame` 内，标题栏始终有 ×；卡片根节点 `clip(true)` 保证子背景不溢出圆角。队列增删用 `animateToImmediately(defaultAnimation(), ...)` 包裹；层按 `show` 控制 opacity，卡片按 `request.appeared` 在 `onAppear` 中用 `animateToImmediately` 淡入。
+- 生命周期：`onClose`/`requestSleep` 调 `cancelForTab`；跨窗口拖拽在 `receiveTabFromMyAppTunnel` 中调 `transferForTab`，不取消；`reportWindowClose` 调 `cancelAll`；返回键在全局对话框之后调 `closeTopForTab(currentTab)`（对 Protected Resources 而言等价于 X，重判剩余项并保留已允许项）。当前 tab 的卡片随 tab 切换隐藏/显示，但请求不丢。
+- 自动策略分支（`requestProtectedResources` 的已全部记住分支、SSL、定位和录屏的 `AUTO_PERMIT`/`AUTO_DENY`）不进入队列；Protected Resources 分类与 Extra Policies 都按请求 `origin`/`domain` 读取当前页内存状态或该 origin 的持久化规则；domain 为空时不匹配当前页内存。异常兜底都在 `requestProtectedResources`、`requestGeolocation`、`requestScreenCapture`、`requestSslError` 方法内部完成（`grant([])` / `invoke(false)` / `deny()` / `handleCancel()`），`WebNode.ets` 只做事件转发。页面已销毁时，旧回调可能不会生效或会抛异常，异常由方法内部捕获。
 - Web 卡片不向 `myDialog.openedDialogs` 注册，也不参与 `myDialog.isEmpty()`；不要把它们塞进 `MeowPlaceForDialogs`。不要新增 `pages/*`。
 
 ## 10. 约定、性能、质量
 
 **命名**：`meow*` host/模型/数据；`Moo*` 通用 UI；`Meow*` 功能 UI；`Woof*` 对话框；`Uni*`/`Slot*` 复合单元。常量/按钮权限映射在 `components/constants.ets`；UI 语义 getter 在 `components/settings.ets`。少数偏差：`MeowScratchingBoardData`、`openDialogRequest`、`TabNodeController`。
 
+- 权限术语按 §9：Protected Resources（四个）、Extra Policies（三个）、两者合称 Web Permissions。只涉及 Protected Resources 的标识符用 `ProtectedResource(s)`；只涉及 Extra Policies 的用 `ExtraPolicy` / `ExtraPolicies`；只有同时覆盖两类时才能用 `WebPermission(s)`。
+
 **性能约定**
 
 - 动画统一 `animateToImmediately(defaultAnimation(), ...)`；不要裸 `animateTo()`。`defaultAnimation()` 读 settings[39/40] 并缓存。
 - 保留既有 `import lazy`，不要改 eager；新重模块可 lazy；避免让 constants/settings/uiHost 更 eager。
-- 列表 `Repeat` + key + `virtualScroll()`；大文件/JSON/HTML/索引/解析放 TaskPool（`@Concurrent` + `@Sendable`）；二进制用 `fastbuffer`。
+- 列表 `Repeat` + key + `virtualScroll()`；Web 弹窗卡片列表用 `ForEach`（见 §9，数量少且需要新请求创建新组件）；大文件/JSON/HTML/索引/解析放 TaskPool（`@Concurrent` + `@Sendable`）；二进制用 `fastbuffer`。
 - 防抖：设置 250/500ms、书签 500ms、历史/WebState 500ms、页面备份 1.5s；不要轻易改立即写盘。
 - 启动关键路径不加同步 I/O；共享数据加载已放在 80ms/300ms 延迟。
 - 关闭/睡眠标签会销毁节点并调用全应用级 `trimMemoryByPressureLevel(CRITICAL)`。
@@ -402,7 +413,7 @@ meowTabInfo Web 回调
 - 不在未理解 `NodeController` 生命周期时改 `attachWeb/detachWeb/rebuild`；不跨窗口复用失效的 host/node 引用；不把晚挂载 `@Monitor` 当可靠队列。
 - 新 host：分清范围，创建处与 `reportWindowClose()` 成对，更新 `flows` 头注释与本文件。
 - 新全局对话框：同步枚举/白名单/controller/switch/面板；用 `WoofUniFrame`；确认/取消/关闭要关闭自己。
-- 新 Web 弹窗：加入 `meowWebDialogRequest` 所需状态/结算、`MeowWebDialogLayer` 分支、`Woof*` 卡片和 `openDialogRequestType`；不要走 `CustomDialog`/`myDialog`。
+- 新 Web 弹窗：加入 `meowWebDialogRequest` 所需状态和回调逻辑、`MeowWebDialogLayer` 分支、`Woof*` 卡片和 `openDialogRequestType`；不要走 `CustomDialog`/`myDialog`。
 - 新按钮：同步 `UnifiedButtonsType`/图标映射/`MeowButton` 分支/默认槽位，保留 `SETTINGS`。
 - 新设置：追加条目 → getter → 明确生效时机 → 跨窗口刷新 → 考虑导入/重置/迁移。
 - 新持久数据：`filesDir`、优先 `saveHybridSafe`、必要时 TaskPool、更新备份白名单/恢复流程。
@@ -411,9 +422,9 @@ meowTabInfo Web 回调
 
 **新增设置**：① `defaultSettingsEntries.ets` 末尾追加（绝不动旧顺序）→ ② `components/settings.ets` 或 host `settings.ets` 加 getter，必要时 `constants.ets` 加枚举 → ③ `WoofSettings/parts/*` 接控件，标量用 `setByIndex`，数组改 `.value` + `requestSaveToDisk` → ④ 明确生效点并写 apply/跨窗口刷新 → ⑤ 考虑导入/重置/迁移；数组/PAIR 编解码统一走 `settings/scripts/valueFormat.ets` → ⑥ 确认 settings 索引/注册表约定。
 
-**新增全局对话框**：① `openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 加枚举 → ② `MeowPlaceForDialogs` 加 controller 字段 + switch case（lazy import）→ ③ 新建 `WoofXxx`（`@CustomDialog` 包 `WoofUniFrame`，内部 `@ComponentV2` Panel，`aboutToAppear` 读 `lastRequest.param`）→ ④ 调用 `requestDialog`/`requestDialogOnMostRecent` → ⑤ 处理取消/关闭兜底 → ⑥ 检查单槽、shortMode、返回键。
+**新增全局对话框**：① `openDialogRequestType` 与 `OPEN_DIALOG_REQUEST_TYPE_VALUES` 加枚举 → ② `MeowPlaceForDialogs` 加 controller 字段 + switch case（lazy import）→ ③ 新建 `WoofXxx`（`@CustomDialog` 包 `WoofUniFrame`，内部 `@ComponentV2` Panel，`aboutToAppear` 读 `lastRequest.param`）→ ④ 调用 `requestDialog`/`requestDialogOnMostRecent` → ⑤ 处理取消/关闭后的清理 → ⑥ 检查单槽、shortMode、返回键。
 
-**新增 Web 弹窗**：① `openDialogRequestType` 加类型 → ② `meowWebDialogRequest` 若需要输入状态则加 `@Trace` 字段 → ③ `meowTabInfo` Web 回调调 `myWebDialog.requestOpen(..., this)` → ④ 新建无 `CustomDialogController` 的 `WoofXxxCard`（用 `WoofWebCardFrame`），回答 handler 后 `myWebDialog.remove(id)` → ⑤ `MeowWebDialogLayer` 加 lazy 分支，`meowWebDialogManager.cancel` 加取消逻辑 → ⑥ 检查 tab 生命周期、返回键、`WoofWebCardFrame` 标题栏 ×。
+**新增 Web 弹窗**：① `openDialogRequestType` 加类型 → ② `meowWebDialogRequest` 若需要输入状态则加 `@Trace` 字段 → ③ `meowTabInfo` Web 回调调 `myWebDialog.requestOpen(..., this, origin, domain)`（origin 用事件自带值或 `originOf(url)`，domain 用 `domainOf(origin)`）→ ④ 新建无 `CustomDialogController` 的 `WoofXxxCard`（用 `WoofWebCardFrame`），确认后调用原 ArkWeb 事件回调并用 `request.removeFromQueue()`；X/Cancel 走 `request.dismissFromUser()` → ⑤ `MeowWebDialogLayer` 加 lazy 分支，`meowWebDialogManager.cancel`（tab 睡眠、tab 关闭、窗口关闭）和 `dismissFromUser`（用户关闭卡片）加取消逻辑；`PROTECTED_RESOURCES` 用 `WoofProtectedResourcesCard` 和 `meowTabInfo.completeProtectedResourceRequest`，定位和录屏由各自卡片完成回调；Protected Resources 分类在入队前用 `classifyProtectedResources` 完成并写入 request，关闭时用 `getAllowedProtectedResourcesFor` 重判剩余项；Web Permissions 状态/持久化按请求 `origin`/`domain` 处理，仅 domain 非空且等于当前 tab 时更新内存 session；空 domain 不更新 session、不持久化，只回答本次回调 → ⑥ 检查 tab 生命周期、返回键、`WoofWebCardFrame` 标题栏 ×；跨域导航不自动取消旧卡片，自动策略路径的异常由各自方法内部兜底回调；确认类回调抛异常时只移除卡片，不补第二个回调。
 
 **新增按钮**：① `UnifiedButtonsType` → ② `unifiedButtonIconMatches` → ③ `MeowButton.myClickAction`（必要时 showMe/myEnabled/myOnHold/myIcon）→ ④ `defaultSettingsValues.ets` 槽位 → ⑤ 侧栏看 `sidebarContentIconArray`/`MeowSidebar` → ⑥ 保留 `SETTINGS`。
 

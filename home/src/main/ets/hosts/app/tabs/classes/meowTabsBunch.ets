@@ -336,9 +336,9 @@ export class meowTabsBunch {
       newTab.url = overwriteUrl;
       newTab.domain = domainOf(overwriteUrl);
       // This tab starts loading with a pre-set url / domain, so onProgressChange will not reload
-      // permission settings for it (urlOld == urlNew / domainOld == domainNew). Load them here
+      // Web Permissions settings for it (urlOld == urlNew / domainOld == domainNew). Load them here
       // before the page starts loading, to behave like the loadUrl-on-existing-tab path.
-      newTab.reloadPermissionSettings(newTab.domain, newTab.url);
+      newTab.reloadWebPermissionSettings(newTab.domain, newTab.url);
     }
     const newNode = new TabNodeController(this.uiContext, newTab);
     newTab.node = newNode;

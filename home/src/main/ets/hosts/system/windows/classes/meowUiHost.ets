@@ -302,7 +302,7 @@ export class meowUiHost {
     const isLastWindow = getCreateMyApp().windowIds.length == 0;
     const nextTimeNeed = startUpOptionFromSettings() == 'continue';
 
-    // Pending web dialogs must answer their callbacks before the web nodes go.
+    // Web dialogs that have not been handled must call their ArkWeb callbacks before the Web nodes are destroyed.
     this.myWebDialog.cancelAll();
 
     // Web nodes

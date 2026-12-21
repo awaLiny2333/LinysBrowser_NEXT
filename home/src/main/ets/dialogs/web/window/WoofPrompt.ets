@@ -1,6 +1,7 @@
 import { MooTextInputV2 } from "../../../components/common/MooTextInputV2";
 import { MooTextModifier } from "../../../components/common/MooTextModifier";
 import { standardSpacing } from "../../../components/constants";
+import lazy { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger";
 import { meowWebDialogRequest } from "../../../hosts/system/dialogs/classes/meowWebDialogManager";
 import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { WoofWebCardFrame } from "../../WoofWebCardFrame";
@@ -53,13 +54,18 @@ export struct WoofPromptCard {
     if (this.request.resolved) {
       return;
     }
+    if (!confirm) {
+      this.request.dismissFromUser();
+      return;
+    }
     this.request.resolved = true;
     const data = this.request.param as OnPromptEvent;
-    if (confirm) {
+    try {
       data.result.handlePromptConfirm(this.request.promptValue || '');
-    } else {
-      data.result.handleCancel();
+    } catch (e) {
+      meow(`Failed to handle web dialog: ${e}`, 'WoofPromptCard][finish', meowLevel.ERROR);
+    } finally {
+      this.request.removeFromQueue();
     }
-    this.myUi.myWebDialog.remove(this.request.id);
   }
 }

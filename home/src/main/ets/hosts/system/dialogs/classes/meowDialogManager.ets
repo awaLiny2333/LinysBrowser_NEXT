@@ -6,8 +6,10 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
  * Works together with MeowPlaceForDialogs, the one and only component that holds global dialogs at one place.
  * MeowPlaceForDialogs monitors property lastRequest of this class and reacts when there is a new request of a dialog.
  *
- * Web-originated dialogs (alert, SSL, permissions, etc.) are not summonable through this manager:
- * they must answer a live ArkWeb event and are queued per window by meowWebDialogManager instead.
+ * Web-originated dialogs (alert, confirm, prompt, SSL, permissions, geolocation,
+ * screen capture, HTTP authentication) do not use this manager: they must call
+ * the ArkWeb callback of an active event and are queued per window by
+ * meowWebDialogManager instead.
  *
  * ALL GLOBAL DIALOGS SHOULD BE SUMMONED THROUGH requestDialog()!!
  *
@@ -115,7 +117,7 @@ export enum openDialogRequestType {
   PROMPT = 'PROMPT',
   CONFIRM = 'CONFIRM',
   SSL_ERROR = 'SSL_ERROR',
-  WEB_PERMISSIONS = 'WEB_PERMISSIONS',
+  PROTECTED_RESOURCES = 'PROTECTED_RESOURCES',
   SCREEN_CAPTURE = 'SCREEN_CAPTURE',
   WEB_GEOLOCATION = 'WEB_GEOLOCATION',
   HTTP_AUTH = 'HTTP_AUTH',
@@ -137,7 +139,7 @@ const OPEN_DIALOG_REQUEST_TYPE_VALUES = [
   'JUMP', 'ZONES', 'PIN_SHORTCUT',
   'WEB_STORAGE', 'SCAN', 'PERMISSIONS_MANAGE'
 ];
-// ALERT, CONFIRM, PROMPT, SSL_ERROR, WEB_PERMISSIONS, SCREEN_CAPTURE,
+// ALERT, CONFIRM, PROMPT, SSL_ERROR, PROTECTED_RESOURCES, SCREEN_CAPTURE,
 // WEB_GEOLOCATION and HTTP_AUTH are intentionally absent: they need a live
 // Web event and are queued by meowWebDialogManager instead of the global system.
 

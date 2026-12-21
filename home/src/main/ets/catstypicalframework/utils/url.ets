@@ -4,6 +4,7 @@ import { UIContext } from '@kit.ArkUI';
 import lazy { concatSearchWithEngine } from '../../hosts/app/tabs/scripts/searchEngines';
 import { getBundleName } from './environment';
 import lazy { HAS_NON_ASCII_REGEX, LEGAL_TOP_LEVEL_DOMAINS, punycodeEncode, SINGLE_LABEL_ALLOWLIST } from './url-ext';
+import lazy { meow, meowLevel } from './catsLogger';
 
 /**
  * Get keyword entries from a URL.
@@ -68,6 +69,21 @@ export function domainOf(sourceUrl?: string): string {
     return host || '';
   } catch (e) {
     console.error(`[domainOf] [${sourceUrl}] error: ${e}`);
+    return '';
+  }
+}
+
+/**
+ * Get the origin of a URL, for example "https://example.com:8443".
+ * @param sourceUrl The source URL.
+ * @returns The origin, or an empty string when the URL cannot be parsed.
+ */
+export function originOf(sourceUrl?: string): string {
+  if (!sourceUrl) return '';
+  try {
+    return url.URL.parseURL(sourceUrl).origin || '';
+  } catch (e) {
+    meow(`[originOf] [${sourceUrl}] error: ${e}`, 'url][originOf', meowLevel.WARN);
     return '';
   }
 }

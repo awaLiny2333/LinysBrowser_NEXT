@@ -26,16 +26,24 @@ export struct WoofWebGeolocationCard {
     return (this.request.param as [OnGeolocationShowEvent, meowTabInfo])[1];
   }
 
+  get origin(): string {
+    return this.request.origin || this.data.origin;
+  }
+
+  get domain(): string {
+    return this.request.domain;
+  }
+
   build() {
     WoofWebCardFrame({
       title: $r('app.string.Geolocation_title'),
       onClose: () => {
-        this.deny();
+        this.request.dismissFromUser();
       }
     }) {
       Column() {
         UniContentCard({ roundedRadius: defaultInnerRadius, space: standardSpacing }) {
-          Text(`󰆳  ${this.data.origin}`).attributeModifier(new MooTextModifier()).width('100%');
+          Text(`󰆳  ${this.origin}`).attributeModifier(new MooTextModifier()).width('100%');
           // Allow deny buttons
           UniRowOfCapsuleButtons() {
             MooCapsuleButton({
@@ -81,16 +89,28 @@ export struct WoofWebGeolocationCard {
     }
     this.request.resolved = true;
     try {
-      if (persisted) {
-        this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
-        persistDomainWebPermission(this.data.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_PERMIT);
+      if (persisted && this.domain) {
+        this.rememberSessionExtraPolicy(WebPermissionOption.AUTO_PERMIT);
+        persistDomainWebPermission(this.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_PERMIT, this.domain);
       }
       await this.requestPermissionFromSystem();
+      if (this.request.cancelled) {
+        meow('Geolocation request cancelled because the tab is sleeping or closing, or the window is closing.', 'WoofWebGeolocationCard][allow', meowLevel.WARN);
+        return;
+      }
       this.data.geolocation.invoke(this.data.origin, true, false);
     } catch (e) {
       meow(`Failed to allow geolocation: ${e}`, 'WoofWebGeolocationCard][allow', meowLevel.ERROR);
+      if (!this.request.cancelled) {
+        try {
+          // Call the ArkWeb geolocation callback even though allowing it failed.
+          this.data.geolocation.invoke(this.data.origin, false, false);
+        } catch (e2) {
+          meow(`Failed to deny geolocation after the allow path failed: ${e2}`, 'WoofWebGeolocationCard][allow', meowLevel.ERROR);
+        }
+      }
     } finally {
-      this.myUi.myWebDialog.remove(this.request.id);
+      this.request.removeFromQueue();
     }
   }
 
@@ -100,23 +120,33 @@ export struct WoofWebGeolocationCard {
     }
     this.request.resolved = true;
     try {
-      if (persisted) {
-        this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
-        persistDomainWebPermission(this.data.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_DENY);
+      if (persisted && this.domain) {
+        try {
+          this.rememberSessionExtraPolicy(WebPermissionOption.AUTO_DENY);
+          persistDomainWebPermission(this.origin, WebPermissionEntry.GEOLOCATION, WebPermissionOption.AUTO_DENY, this.domain);
+        } catch (e) {
+          meow(`Failed to save persisted geolocation deny: ${e}`, 'WoofWebGeolocationCard][deny', meowLevel.ERROR);
+        }
       }
       this.data.geolocation.invoke(this.data.origin, false, false);
     } catch (e) {
       meow(`Failed to deny geolocation: ${e}`, 'WoofWebGeolocationCard][deny', meowLevel.ERROR);
     } finally {
-      this.myUi.myWebDialog.remove(this.request.id);
+      this.request.removeFromQueue();
     }
   }
 
-  rememberSessionPolicy(policy: WebPermissionOption) {
-    this.tabInfo.geolocationPolicy = policy;
+  rememberSessionExtraPolicy(policy: WebPermissionOption) {
+    if (this.domain && this.domain == (this.tabInfo.domain || '')) {
+      this.tabInfo.geolocationPolicy = policy;
+    }
   }
 
   async requestPermissionFromSystem() {
-    await requestUserPermission(this.getUIContext().getHostContext() as common.UIAbilityContext, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
+    const context = this.tabInfo.myUi.myTabs.uiContext.getHostContext() as common.UIAbilityContext | undefined;
+    if (!context) {
+      throw new Error('UIAbilityContext is unavailable for the geolocation permission request');
+    }
+    await requestUserPermission(context, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
   }
 }

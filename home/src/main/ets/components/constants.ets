@@ -205,7 +205,7 @@ export const titleTopLeftRightMargin: Margin = {
 
 export const defaultWindowTopDecorHeight = 36 + 2 * standardSpacing; // Measured by eyes :P
 
-// Wenb permission settings.
+// Web Permissions settings.
 
 export enum WebPermissionOption {
   AUTO_PERMIT = 'P',
@@ -216,22 +216,26 @@ export const webPermissionOptionsList = [WebPermissionOption.AUTO_PERMIT, WebPer
 export const webPermissionOptionsResourceStrList = [$r('app.string.Settings_category_security_permissions_auto_permit'), $r('app.string.Settings_category_security_permissions_auto_deny'), $r('app.string.Settings_category_security_permissions_ask_each_time')];
 
 export enum WebPermissionEntry {
+  // Protected Resources
   MIDI = 0,
   VIDEO = 1,
   AUDIO = 2,
   SENSOR = 3,
+  // Extra Policies
   SSL_ERROR = 4,
   GEOLOCATION = 5,
   SCREEN_CAPTURE = 6,
 }
+// Protected Resources encoded in a Web Permissions rule string.
 export const webPermissionProtectedResources: Map<WebPermissionEntry, string> = new Map();
 webPermissionProtectedResources.set(WebPermissionEntry.MIDI, ProtectedResourceType.MidiSysex);
 webPermissionProtectedResources.set(WebPermissionEntry.VIDEO, ProtectedResourceType.VIDEO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.AUDIO, ProtectedResourceType.AUDIO_CAPTURE);
 webPermissionProtectedResources.set(WebPermissionEntry.SENSOR, ProtectedResourceType.SENSOR);
+// Reverse lookup for those Protected Resources.
 export const protectedResourcesWebPermission: Map<string, WebPermissionEntry> = new Map();
 protectedResourcesWebPermission.set(ProtectedResourceType.MidiSysex, WebPermissionEntry.MIDI);
 protectedResourcesWebPermission.set(ProtectedResourceType.VIDEO_CAPTURE, WebPermissionEntry.VIDEO);
 protectedResourcesWebPermission.set(ProtectedResourceType.AUDIO_CAPTURE, WebPermissionEntry.AUDIO);
 protectedResourcesWebPermission.set(ProtectedResourceType.SENSOR, WebPermissionEntry.SENSOR);
-export const webPermissionEntryTypeCount = 7; // Number of types of web permissions. EQUAL to the length of a valid latest string of settings (see defaultSettingsEntries).
+export const webPermissionEntryTypeCount = 7; // 4 Protected Resources + 3 Extra Policies; the length of a valid Web Permissions rule string (see defaultSettingsEntries).

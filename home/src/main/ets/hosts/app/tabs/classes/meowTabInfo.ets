@@ -9,10 +9,9 @@ import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/cat
 import { requestUserPermission, requestUserPermissionFromProtectedResourceTypes } from "../../../../catstypicalframework/utils/permission";
 import lazy { icoArrayBufferToPixelMap } from "../../../../catstypicalframework/utils/resource";
 import lazy { addUnitsToSize, downloadFileHttp, packToFileFromPixelMap, readArrayBuffer, saveHybridSafe, unlinkFile } from "../../../../catstypicalframework/utils/storage";
-import lazy { findAllIndices } from "../../../../catstypicalframework/utils/strings";
-import lazy { belongsToDomain, domainOf } from "../../../../catstypicalframework/utils/url";
-import lazy { WebPermissionEntry, WebPermissionOption, webPermissionProtectedResources } from "../../../../components/constants";
-import lazy { defaultAnimation, getMySettings } from "../../../../components/settings";
+import lazy { domainOf, originOf } from "../../../../catstypicalframework/utils/url";
+import lazy { WebPermissionOption } from "../../../../components/constants";
+import lazy { defaultAnimation } from "../../../../components/settings";
 import lazy { openDialogRequestType } from "../../../system/dialogs/classes/meowDialogManager";
 import lazy { requestDialog } from "../../../system/dialogs/scripts/dialog";
 import lazy { meowUiFullscreenStatus, meowUiHost } from "../../../system/windows/classes/meowUiHost";
@@ -22,6 +21,7 @@ import lazy { meowHistoryEntry } from "../../../userdata/history/classes/meowHis
 import lazy { getMyDawn } from "../../downloads/scripts/helper";
 import lazy { disableImages, disableJS, forceDark, viewableSchemes } from "../scripts/helpers";
 import lazy { applyUserAgentClientHints } from "../scripts/userAgents";
+import lazy { classifyProtectedResources, denyProtectedResourceRequest, getWebExtraPoliciesFor, readWebExtraPoliciesSettings, readWebProtectedResourcesSettings, rememberProtectedResource } from "../scripts/permissions";
 import lazy { getCurrentAppUserAgent, intelligentTrackingPrevention, recordNewHistoryFromSettings, useAdBlock, userAgent4Slim, userAgent4SlimEnabled, userAgentRuleList, userHomeUrl, userNewTabUrl } from "../settings";
 import lazy { TabNodeController } from "./WebNode";
 interface getZoomLevelResult {
@@ -62,9 +62,10 @@ export class meowTabInfo {
   @Trace lockedOverrideUA: string | undefined; // The UA with highest priority.
   @Trace inHostUA: boolean = false; // Secont priority.
   @Trace inSlimUA: boolean = false; // Third priority.
-  // Permissions
-  allowedWebPermissions: string[] = [];
-  autoDenyWebPermissions: string[] = [];
+  // Protected resources
+  allowedProtectedResources: string[] = [];
+  autoDenyProtectedResources: string[] = [];
+  // Extra policies
   sslPolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
   geolocationPolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
   screenCapturePolicy: WebPermissionOption = WebPermissionOption.ASK_EACH_TIME;
@@ -293,7 +294,7 @@ export class meowTabInfo {
       // Save current webstate
       await this.saveWebState('sleep');
 
-      // Pending web dialogs have to answer their callbacks before the node goes.
+      // Web dialogs that have not been handled must call their ArkWeb callbacks before the Web node is destroyed.
       this.myUi.myWebDialog.cancelForTab(this);
 
       clearTimeout(this.saveHistoryTimeoutId);
@@ -611,7 +612,7 @@ export class meowTabInfo {
     // Final update settings
     this.getUrlTitleFromController();
     this.updateWebSettings();
-    this.reloadPermissionSettings(this.domain, this.url);
+    this.reloadWebPermissionSettings(this.domain, this.url);
 
     // Save history & web state
     this.tryPunchHistoryWebState(500, 'theEnd?');
@@ -652,13 +653,13 @@ export class meowTabInfo {
         return;
       }
 
-      // Update allowed permissions.
-      // Clear & reload the list if origin is new.
+      // Update Web Permissions. onProgressChange reloads them only when the
+      // top-level domain changes; onPageEndLoadFinished reloads unconditionally.
       const domainOld = this.domain;
       this.getUrlTitleFromController(); // Update class attributes.
       const domainNew = this.domain;
       if (domainOld != domainNew) {
-        this.reloadPermissionSettings(domainNew, urlNew);
+        this.reloadWebPermissionSettings(domainNew, urlNew);
       }
 
       // Update Settings
@@ -675,59 +676,20 @@ export class meowTabInfo {
   }
 
   /**
-   * Reloads permission policies from settings.
+   * Reloads the Protected Resources lists and Extra Policies from settings.
    * @param domainNew The current latest domain.
    * @param urlNew The current latest url.
    */
-  reloadPermissionSettings(domainNew: string | undefined, urlNew: string | undefined) {
-    meow(`Reload Permissions for [${domainNew}]...`, 'meowTabInfo][onProgressChange', meowLevel.WARN);
-    // Reset permissions
-    this.allowedWebPermissions = [];
-    this.autoDenyWebPermissions = [];
-    this.sslPolicy = WebPermissionOption.ASK_EACH_TIME;
-    this.geolocationPolicy = WebPermissionOption.ASK_EACH_TIME;
-    this.screenCapturePolicy = WebPermissionOption.ASK_EACH_TIME;
-
-    // Read site rules
-    for (const sitePermissionOption of getMySettings().settingsData[89].value as [string, string][]) {
-      if (belongsToDomain(urlNew || '', sitePermissionOption[0])) {
-        // Domain match!
-        // Auto Permits
-        const permits = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_PERMIT);
-        for (const entry of permits) {
-          if (webPermissionProtectedResources.has(entry)) {
-            // is one of Protected Resources
-            const prt = webPermissionProtectedResources.get(entry);
-            if (prt && !this.allowedWebPermissions.includes(prt)) {
-              this.allowedWebPermissions.push(prt); // Mark Allowed.
-            }
-          } else if (entry == WebPermissionEntry.SSL_ERROR) {
-            this.sslPolicy = WebPermissionOption.AUTO_PERMIT;
-          } else if (entry == WebPermissionEntry.GEOLOCATION) {
-            this.geolocationPolicy = WebPermissionOption.AUTO_PERMIT;
-          } else if (entry == WebPermissionEntry.SCREEN_CAPTURE) {
-            this.screenCapturePolicy = WebPermissionOption.AUTO_PERMIT;
-          }
-        }
-        // Auto Denies
-        const denies = findAllIndices(sitePermissionOption[1], WebPermissionOption.AUTO_DENY);
-        for (const entry of denies) {
-          if (webPermissionProtectedResources.has(entry)) {
-            // is one of Protected Resources
-            const prt = webPermissionProtectedResources.get(entry);
-            if (prt && !this.autoDenyWebPermissions.includes(prt)) {
-              this.autoDenyWebPermissions.push(prt);
-            }
-          } else if (entry == WebPermissionEntry.SSL_ERROR) {
-            this.sslPolicy = WebPermissionOption.AUTO_DENY;
-          } else if (entry == WebPermissionEntry.GEOLOCATION) {
-            this.geolocationPolicy = WebPermissionOption.AUTO_DENY;
-          } else if (entry == WebPermissionEntry.SCREEN_CAPTURE) {
-            this.screenCapturePolicy = WebPermissionOption.AUTO_DENY;
-          }
-        }
-      }
-    }
+  reloadWebPermissionSettings(domainNew: string | undefined, urlNew: string | undefined) {
+    meow(`Reload Web Permissions for [${domainNew}]...`, 'meowTabInfo][reloadWebPermissionSettings', meowLevel.WARN);
+    // Reset Web Permissions
+    this.allowedProtectedResources = [];
+    this.autoDenyProtectedResources = [];
+    readWebProtectedResourcesSettings(urlNew, this.allowedProtectedResources, this.autoDenyProtectedResources);
+    const extraPolicies = readWebExtraPoliciesSettings(urlNew);
+    this.sslPolicy = extraPolicies.sslPolicy;
+    this.geolocationPolicy = extraPolicies.geolocationPolicy;
+    this.screenCapturePolicy = extraPolicies.screenCapturePolicy;
   }
 
   /**
@@ -1155,77 +1117,176 @@ export class meowTabInfo {
   }
 
   requestAlert(event: OnAlertEvent) {
-    this.myUi.myWebDialog.requestOpen(openDialogRequestType.ALERT, event, this);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.ALERT, event, this, originOf(event.url), domainOf(event.url));
     return true;
   }
 
   requestConfirm(event: OnConfirmEvent) {
-    this.myUi.myWebDialog.requestOpen(openDialogRequestType.CONFIRM, event, this);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.CONFIRM, event, this, originOf(event.url), domainOf(event.url));
     return true;
   }
 
   requestPrompt(event: OnPromptEvent) {
-    this.myUi.myWebDialog.requestOpen(openDialogRequestType.PROMPT, event, this);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.PROMPT, event, this, originOf(event.url), domainOf(event.url));
     return true;
   }
 
   requestSslError(event: SslErrorEvent) {
-    if (event) {
-      if (this.sslPolicy == WebPermissionOption.AUTO_PERMIT) {
+    if (!event) {
+      return;
+    }
+    try {
+      const origin = originOf(event.url);
+      const domain = domainOf(event.url);
+      const extraPolicies = getWebExtraPoliciesFor(origin, domain, this.domain || '', this.sslPolicy, this.geolocationPolicy, this.screenCapturePolicy);
+      if (extraPolicies.sslPolicy == WebPermissionOption.AUTO_PERMIT) {
         event.handler.handleConfirm();
-      } else if (this.sslPolicy == WebPermissionOption.AUTO_DENY) {
+      } else if (extraPolicies.sslPolicy == WebPermissionOption.AUTO_DENY) {
         event.handler.handleCancel();
       } else {
         // Ask each time
-        this.myUi.myWebDialog.requestOpen(openDialogRequestType.SSL_ERROR, event, this);
+        this.myUi.myWebDialog.requestOpen(openDialogRequestType.SSL_ERROR, event, this, origin, domain);
+      }
+    } catch (e) {
+      meow(`Failed to handle SSL error: ${e}`, 'meowTabInfo][requestSslError', meowLevel.ERROR);
+      try {
+        event.handler.handleCancel();
+      } catch (e2) {
+        meow(`Failed to cancel SSL error after handler error: ${e2}`, 'meowTabInfo][requestSslError', meowLevel.ERROR);
       }
     }
   }
 
-  async requestWebPermissions(event: OnPermissionRequestEvent, context: common.UIAbilityContext) {
-    // Check if some permissions are already allowed / auto denied
-    let needFurtherAsk = false;
-    const allowBasket: string[] = [];
-    for (const prt of event.request.getAccessibleResource()) { // prt for 'Protected Resource Type'
-      if (this.allowedWebPermissions.includes(prt)) {
-        // Auto allow
-        allowBasket.push(prt);
-      } else if (this.autoDenyWebPermissions.includes(prt)) {
-        // Auto deny, do nothing
-      } else {
-        needFurtherAsk = true;
+  async requestProtectedResources(event: OnPermissionRequestEvent, context: common.UIAbilityContext) {
+    try {
+      const origin = event.request.getOrigin();
+      const domain = domainOf(origin);
+      const allowed: string[] = [];
+      const denied: string[] = [];
+      const remaining: string[] = [];
+      classifyProtectedResources(event, allowed, denied, remaining, origin, domain, this.domain || '', this.allowedProtectedResources, this.autoDenyProtectedResources);
+      if (remaining.length == 0) {
+        await requestUserPermissionFromProtectedResourceTypes(context, allowed);
+        event.request.grant(allowed);
+        meow(`Directly granted: [${allowed.join(', ')}]`, 'meowTabInfo][requestProtectedResources', meowLevel.WARN);
+        return;
+      }
+      // Need further ask (new, not formerly allowed protected resources), request a dialog.
+      const req = this.myUi.myWebDialog.requestOpen(openDialogRequestType.PROTECTED_RESOURCES, [event, this], this, origin, domain);
+      req.allowedProtectedResources = allowed;
+      req.deniedProtectedResources = denied;
+      req.remainingProtectedResources = remaining;
+    } catch (e) {
+      meow(`Failed to handle protected resource request: ${e}`, 'meowTabInfo][requestProtectedResources', meowLevel.ERROR);
+      try {
+        event.request.grant([]);
+      } catch (e2) {
+        meow(`Failed to deny protected resources after handler error: ${e2}`, 'meowTabInfo][requestProtectedResources', meowLevel.ERROR);
       }
     }
-    if (!needFurtherAsk) {
-      await requestUserPermissionFromProtectedResourceTypes(context, allowBasket);
-      event.request.grant(allowBasket);
-      meow(`Directly granted: [${allowBasket.join(', ')}]`, 'meowTabInfo][requestWebPermissions', meowLevel.WARN);
+  }
+
+  /**
+   * Completes a PROTECTED_RESOURCES request after the final allowed list is known.
+   * Called from WoofProtectedResourcesCard buttons and meowWebDialogManager.dismissFromUser.
+   * The allowed list is final; resources that were still undecided have already
+   * been added to denied.
+   *
+   * @param isCancelled Returns true when the tab is sleeping, the tab is closing,
+   * or the window is closing before the ArkWeb callback is called.
+   * @param domain Domain of the request. Allowed resources are remembered in
+   * the tab's in-memory lists only when this is non-empty and matches the
+   * current page domain.
+   */
+  async completeProtectedResourceRequest(
+    event: OnPermissionRequestEvent,
+    allowed: string[],
+    denied: string[],
+    context: common.UIAbilityContext | undefined,
+    isCancelled?: () => boolean,
+    domain?: string,
+  ) {
+    // Remember allowed resources for the current page. Requests from a page
+    // that is no longer current must not modify the current page's lists.
+    if (domain === undefined || (domain != '' && (this.domain || '') == domain)) {
+      for (const per of allowed) {
+        rememberProtectedResource(this.allowedProtectedResources, this.autoDenyProtectedResources, per, true);
+      }
+    }
+
+    if (isCancelled?.()) {
+      meow('Protected resource request cancelled because the tab is sleeping or closing, or the window is closing.', 'meowTabInfo][completeProtectedResourceRequest', meowLevel.WARN);
       return;
     }
-    // Need further ask (new, not formerly allowed permissions), request a dialog.
-    this.myUi.myWebDialog.requestOpen(openDialogRequestType.WEB_PERMISSIONS, [event, this], this);
+    if (!context) {
+      meow('UIAbilityContext is unavailable; denying the protected resource request.', 'meowTabInfo][completeProtectedResourceRequest', meowLevel.ERROR);
+      denyProtectedResourceRequest(event, allowed, denied);
+      return;
+    }
+
+    try {
+      // Request the matching system permissions.
+      await requestUserPermissionFromProtectedResourceTypes(context, allowed);
+      if (isCancelled?.()) {
+        // The Web node has been destroyed; do not call the old ArkWeb handler.
+        meow('Protected resource request cancelled while waiting for the system permission prompt.', 'meowTabInfo][completeProtectedResourceRequest', meowLevel.WARN);
+        return;
+      }
+      // Call the ArkWeb permission callback.
+      event.request.grant(allowed);
+      meow(`Granted: [${allowed}], denied: [${denied}]`, 'meowTabInfo][completeProtectedResourceRequest', meowLevel.WARN);
+    } catch (e) {
+      meow(`Failed to submit protected resources: ${e}`, 'meowTabInfo][completeProtectedResourceRequest', meowLevel.ERROR);
+      if (!isCancelled?.()) {
+        denyProtectedResourceRequest(event, allowed, denied);
+      }
+    }
   }
 
   requestScreenCapture(event: OnScreenCaptureRequestEvent) {
-    if (this.screenCapturePolicy == WebPermissionOption.AUTO_PERMIT) {
-      event.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
-    } else if (this.screenCapturePolicy == WebPermissionOption.AUTO_DENY) {
-      event.handler.deny();
-    } else {
-      // Ask each time
-      this.myUi.myWebDialog.requestOpen(openDialogRequestType.SCREEN_CAPTURE, [event, this], this);
+    try {
+      const origin = event.handler.getOrigin();
+      const domain = domainOf(origin);
+      const extraPolicies = getWebExtraPoliciesFor(origin, domain, this.domain || '', this.sslPolicy, this.geolocationPolicy, this.screenCapturePolicy);
+      if (extraPolicies.screenCapturePolicy == WebPermissionOption.AUTO_PERMIT) {
+        event.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
+      } else if (extraPolicies.screenCapturePolicy == WebPermissionOption.AUTO_DENY) {
+        event.handler.deny();
+      } else {
+        // Ask each time
+        this.myUi.myWebDialog.requestOpen(openDialogRequestType.SCREEN_CAPTURE, [event, this], this, origin, domain);
+      }
+    } catch (e) {
+      meow(`Failed to handle screen-capture request: ${e}`, 'meowTabInfo][requestScreenCapture', meowLevel.ERROR);
+      try {
+        event.handler.deny();
+      } catch (e2) {
+        meow(`Failed to deny screen capture after handler error: ${e2}`, 'meowTabInfo][requestScreenCapture', meowLevel.ERROR);
+      }
     }
   }
 
   async requestGeolocation(event: OnGeolocationShowEvent, context: common.UIAbilityContext) {
-    if (this.geolocationPolicy == WebPermissionOption.AUTO_PERMIT) {
-      await requestUserPermission(context, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
-      event.geolocation.invoke(event.origin, true, false);
-    } else if (this.geolocationPolicy == WebPermissionOption.AUTO_DENY) {
-      event.geolocation.invoke(event.origin, false, false);
-    } else {
-      // Ask each time
-      this.myUi.myWebDialog.requestOpen(openDialogRequestType.WEB_GEOLOCATION, [event, this], this);
+    try {
+      const origin = event.origin;
+      const domain = domainOf(origin);
+      const extraPolicies = getWebExtraPoliciesFor(origin, domain, this.domain || '', this.sslPolicy, this.geolocationPolicy, this.screenCapturePolicy);
+      if (extraPolicies.geolocationPolicy == WebPermissionOption.AUTO_PERMIT) {
+        await requestUserPermission(context, ['ohos.permission.LOCATION', 'ohos.permission.APPROXIMATELY_LOCATION']);
+        event.geolocation.invoke(event.origin, true, false);
+      } else if (extraPolicies.geolocationPolicy == WebPermissionOption.AUTO_DENY) {
+        event.geolocation.invoke(event.origin, false, false);
+      } else {
+        // Ask each time
+        this.myUi.myWebDialog.requestOpen(openDialogRequestType.WEB_GEOLOCATION, [event, this], this, origin, domain);
+      }
+    } catch (e) {
+      meow(`Failed to handle geolocation request: ${e}`, 'meowTabInfo][requestGeolocation', meowLevel.ERROR);
+      try {
+        event.geolocation.invoke(event.origin, false, false);
+      } catch (e2) {
+        meow(`Failed to deny geolocation after handler error: ${e2}`, 'meowTabInfo][requestGeolocation', meowLevel.ERROR);
+      }
     }
   }
 
@@ -1300,7 +1361,7 @@ export class meowTabInfo {
       return;
     }
 
-    this.myUi.myWebDialog.requestOpen(openDialogRequestType.HTTP_AUTH, event, this);
+    this.myUi.myWebDialog.requestOpen(openDialogRequestType.HTTP_AUTH, event, this, originOf(this.url), domainOf(this.url));
   }
 
   receiveSearchResult(result: OnSearchResultReceiveEvent) {

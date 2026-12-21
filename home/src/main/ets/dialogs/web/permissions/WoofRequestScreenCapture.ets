@@ -24,16 +24,24 @@ export struct WoofRequestScreenCaptureCard {
     return (this.request.param as [OnScreenCaptureRequestEvent, meowTabInfo])[1];
   }
 
+  get origin(): string {
+    return this.request.origin || this.data.handler.getOrigin();
+  }
+
+  get domain(): string {
+    return this.request.domain;
+  }
+
   build() {
     WoofWebCardFrame({
       title: $r('app.string.ScreenCapture_title'),
       onClose: () => {
-        this.deny();
+        this.request.dismissFromUser();
       }
     }) {
       Column() {
         UniContentCard({ roundedRadius: defaultInnerRadius, space: standardSpacing }) {
-          Text(`󰕝  ${this.data.handler.getOrigin()}`).attributeModifier(new MooTextModifier()).width('100%');
+          Text(`󰕝  ${this.origin}`).attributeModifier(new MooTextModifier()).width('100%');
           // Allow deny buttons
           UniRowOfCapsuleButtons() {
             MooCapsuleButton({
@@ -79,15 +87,21 @@ export struct WoofRequestScreenCaptureCard {
     }
     this.request.resolved = true;
     try {
-      if (persisted) {
-        this.rememberSessionPolicy(WebPermissionOption.AUTO_PERMIT);
-        persistDomainWebPermission(this.data.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_PERMIT);
+      if (persisted && this.domain) {
+        this.rememberSessionExtraPolicy(WebPermissionOption.AUTO_PERMIT);
+        persistDomainWebPermission(this.origin, WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_PERMIT, this.domain);
       }
       this.data.handler.grant({ captureMode: WebCaptureMode.HOME_SCREEN });
     } catch (e) {
       meow(`Failed to allow screen capture: ${e}`, 'WoofRequestScreenCaptureCard][allow', meowLevel.ERROR);
+      try {
+        // Call the ArkWeb screen-capture callback even though allowing it failed.
+        this.data.handler.deny();
+      } catch (e2) {
+        meow(`Failed to deny screen capture after the allow path failed: ${e2}`, 'WoofRequestScreenCaptureCard][allow', meowLevel.ERROR);
+      }
     } finally {
-      this.myUi.myWebDialog.remove(this.request.id);
+      this.request.removeFromQueue();
     }
   }
 
@@ -97,19 +111,25 @@ export struct WoofRequestScreenCaptureCard {
     }
     this.request.resolved = true;
     try {
-      if (persisted) {
-        this.rememberSessionPolicy(WebPermissionOption.AUTO_DENY);
-        persistDomainWebPermission(this.data.handler.getOrigin(), WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_DENY);
+      if (persisted && this.domain) {
+        try {
+          this.rememberSessionExtraPolicy(WebPermissionOption.AUTO_DENY);
+          persistDomainWebPermission(this.origin, WebPermissionEntry.SCREEN_CAPTURE, WebPermissionOption.AUTO_DENY, this.domain);
+        } catch (e) {
+          meow(`Failed to save persisted screen-capture deny: ${e}`, 'WoofRequestScreenCaptureCard][deny', meowLevel.ERROR);
+        }
       }
       this.data.handler.deny();
     } catch (e) {
       meow(`Failed to deny screen capture: ${e}`, 'WoofRequestScreenCaptureCard][deny', meowLevel.ERROR);
     } finally {
-      this.myUi.myWebDialog.remove(this.request.id);
+      this.request.removeFromQueue();
     }
   }
 
-  rememberSessionPolicy(policy: WebPermissionOption) {
-    this.tabInfo.screenCapturePolicy = policy;
+  rememberSessionExtraPolicy(policy: WebPermissionOption) {
+    if (this.domain && this.domain == (this.tabInfo.domain || '')) {
+      this.tabInfo.screenCapturePolicy = policy;
+    }
   }
 }
