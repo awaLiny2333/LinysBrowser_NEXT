@@ -23,6 +23,7 @@ interface ChromiumSpoofProfile {
   platformVersion: string;
   architecture: string;
   bitness: string;
+  wow64: boolean;
   mobile: boolean;
   formFactors: Array<webview.UserAgentFormFactor>;
   model: string;
@@ -344,6 +345,7 @@ function deriveChromiumProfile(ua: string): ChromiumSpoofProfile | undefined {
   let platformVersion = '';
   let architecture = '';
   let bitness = '';
+  let wow64 = false;
   let mobile = false;
   let formFactors: Array<webview.UserAgentFormFactor> = [webview.UserAgentFormFactor.DESKTOP];
   let model = '';
@@ -391,6 +393,8 @@ function deriveChromiumProfile(ua: string): ChromiumSpoofProfile | undefined {
     platformVersion = normalizePlatformVersion(windowsVersion ? windowsVersion[1] : '');
     architecture = 'x86';
     bitness = /Win64|WOW64|x64|x86_64/i.test(ua) ? '64' : '32';
+    // WOW64 means a 32-bit browser binary on 64-bit Windows; bitness still describes the OS/CPU.
+    wow64 = /WOW64/i.test(ua);
   } else if (/Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua)) {
     platform = 'macOS';
     const macVersion = /Mac OS X\s+([\d._]+)/i.exec(ua);
@@ -433,6 +437,7 @@ function deriveChromiumProfile(ua: string): ChromiumSpoofProfile | undefined {
     platformVersion: platformVersion,
     architecture: architecture,
     bitness: bitness,
+    wow64: wow64,
     mobile: mobile,
     formFactors: formFactors,
     model: model,
@@ -461,7 +466,7 @@ function applyChromiumProfile(metadata: webview.UserAgentMetadata, profile: Chro
   if (profile.model) {
     metadata.setModel(profile.model);
   }
-  metadata.setWow64(false);
+  metadata.setWow64(profile.wow64);
 
   const sourceBrands = source.getBrandVersionList();
   const sourceChromiumFullVersion = fullVersionOfBrand(sourceBrands, 'Chromium');
