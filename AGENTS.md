@@ -1,8 +1,8 @@
 # AGENTS.md
 
-> 给 AI agent 与人类开发者的项目手册：先读本文，再按 §13 的顺序看代码。
+> 给 AI agent 与人类开发者的项目手册：先读本文，再按需阅读源码。
 >
-> 基线：**BrowserCatSum / 冲浪喵**，HarmonyOS NEXT 浏览器，单模块 `home`，单页面 `pages/Index.ets`。本文基于当前源码整理，版本号、SDK/构建配置以仓库文件为准；与代码不一致时以代码为准并更新本文。已知问题见 §12，修复后请同步删条目。
+> 基线：**BrowserCatSum / 冲浪喵**，HarmonyOS NEXT 浏览器，单模块 `home`，单页面 `pages/Index.ets`。本文基于当前源码整理，版本号、SDK/构建配置以仓库文件为准；与代码不一致时以代码为准并更新本文。
 
 ## 1. 项目速览
 
@@ -23,9 +23,42 @@
 | 架构 | 全量 `@ObservedV2` + `@Trace` + `@ComponentV2`；无 V1 装饰器 |
 | 性能与依赖 | 无运行时三方依赖，devDeps 仅 hypium/hamock；广泛使用 `import lazy`、`TaskPool`、`fastbuffer`；动画统一 `animateToImmediately`（不写裸 `animateTo`）；测试目前仅模板测试，无 CI，`devecocli` 无 test 命令 |
 
-**当前缺口**：无无痕模式、代理、扩展、自定义错误页、阅读模式/翻译/密码管理；历史无容量上限；下载列表只在内存、无恢复下载；猫抓板不持久化；部分设置不即时生效；HarmonyOS 接续/分享未完成。
+## 2. 工程与规范
 
-## 2. 构建、运行、测试
+### 2.1 工程要求
+
+**Git 操作**
+
+- **Git 操作必须获得当次明确授权**：未经用户明确允许，禁止执行 `git commit`、`git push`，也禁止 `git reset`、`git rebase`、`git commit --amend` 等改写历史或修改远程的操作。用户一次授权只对当次指定内容有效，不能推定为后续 commit 或 push 的授权；准备提交或推送前，必须先说明范围并取得明确同意。默认只修改工作树并向用户报告。
+
+**Commit message**
+
+- 一条消息可以包含一个或多个变更片段，格式为 `<type>: <description>`；`type` 小写，冒号后一个空格。
+- 多个 type 时要分行写，每行直接以 `type:` 开头；不要写在同一行，也不要加 `-`、`*` 等列表符号。
+- `type` 使用项目已有标签：`feat`（新功能）、`fix`（修 bug）、`improve`（优化/重构）、`code`（内部代码细节）、`other`（杂项）、`version`（版本号变化）、`api`（对鸿蒙 API 版本要求的变化）。`ai` 和 `docs` 历史上有少量使用，现在已经很少用。
+- `description` 用英文，首字母小写，简洁说明行为或结果。不使用 `(scope)`、footer，不使用 Markdown、反引号、代码块或列表格式。
+- 示例：
+
+  improve: safer history system.
+  fix: title display in non-free-window mode too low.
+
+- 版本号和 API 要求变化可以各自单独占一行：
+
+  feat: add a new feature.
+  version: 2.1.1(1000032) => 2.2.0(1000033).
+  api: now requires 26.0.1.
+
+- 单行末尾可以省略句号；多行时按历史习惯每行以句号结尾。
+
+**签名与密钥**
+
+- 不打印、不提交签名口令、私钥、证书路径。
+
+**文档维护**
+
+- 架构、生命周期、host 清单、settings 索引约定、构建命令等关键信息变化时同步更新本文件；保持简洁，细节链接源码；实际行为与文档不一致时以代码和可复现结果为准并修正文档。
+
+### 2.2 构建、运行、测试
 
 当前 `devecocli` 使用 **`--build-mode`**（旧文档的 `--config-name` 已失效）：
 
@@ -36,7 +69,7 @@ devecocli run --product default --build-mode debug   # 可选 --device <serial> 
 ```
 
 - 配置：根 `build-profile.json5`、`home/build-profile.json5`、`home/hvigorfile.ts`。构建产物在 `home/build/default/outputs/default/`（`home-default-signed.hap` 等；按最后一次构建的 mode 生成）。
-- **签名**：根 `build-profile.json5` 提交了签名口令字段和本机证书路径；release 复用 `default`/`debugKey`，混淆关闭。**不要打印/提交密钥；发布前拆分 release 签名。**
+- **签名**：根 `build-profile.json5` 提交了签名口令字段和本机证书路径；release 复用 `default`/`debugKey`，混淆关闭。**发布前拆分 release 签名。**
 - `home/hvigorfile.ts` 每次构建注入当前时间作为 `LINYS_BUILD_TIME`，构建不可复现。
 - 测试：目前只有 `home/src/ohosTest/ets/test/Ability.test.ets` 的模板断言；`ohosTest` 未接入根 `modules.targets`，无 lint/CI 自动执行。纯逻辑（URL/Punycode、书签解析、历史索引、settings 编解码）最值得补测试；ArkUI/ArkWeb 行为必须真机回归，广告过滤仅 release 包生效。
 - 调试：设置 → 关于 → 连点版本号 **7 次**（每次点击后 2 秒内继续）开 `DEV_MODE`（settings[74]）→ Dev 面板（原始 settings、强制宽屏/自由窗口、GC、故意崩溃）；更多面板可开资源监视器（75）；崩溃日志在 `filesDir/faultlogs/`（无清理）。
@@ -289,7 +322,7 @@ Index（唯一页面）
 
 **其他数据层**
 
-- **书签**：`@Sendable meowBookmarkItem` 非响应式；替换 root/refreshFlag/全局广播刷新；HTML 解析与导出在 TaskPool；500ms 防抖保存；支持导入/导出 HTML。边界问题见 §12。
+- **书签**：`@Sendable meowBookmarkItem` 非响应式；替换 root/refreshFlag/全局广播刷新；HTML 解析与导出在 TaskPool；500ms 防抖保存；支持导入/导出 HTML。
 - **历史**：UTC 月分块 3 行/条；token→timestamp 索引 + Float64；查询按最近 5 chunk 并发；空查询返整块逆序；TaskPool 建索引；无容量上限/无 incognito。索引文本由 `history/scripts/indexFormat.ets` 统一编解码（写入端每个三元组以换行终止；读取端兼容旧的无尾换行索引并校验完整性）；chunk 文件名由 `history/scripts/chunkNames.ets` 解析/生成，`init` 过滤非法文件并忽略不删，`initialized`/`busy` 在 `finally` 释放。
 - **下载**：`WebDownloadDelegate`；`onBeforeDownload` 一律 `DOWNLOAD_ASK`；确认后通过 `DocumentPickerMode.DOWNLOAD` 静默获取 `Download/包名/` 目录并 `item.start`（无用户选择/取消界面）；后台 `dataTransfer` 任务 + 实时通知；完成按 settings[73] 自动打开。列表只在内存，无恢复。
 - **猫抓板**：纯内存 `meowBoardHolder`；文本/超链接/图片；文本拆 URL；图片复制到 tempDir；重启丢失；`clearBoard` 只释放 PixelMap，不删临时文件。
@@ -344,10 +377,8 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 
 **红线**
 
-- **Git 操作必须获得当次明确授权**：未经用户明确允许，禁止执行 `git commit`、`git push`，也禁止 `git reset`、`git rebase`、`git amend` 等改写历史或修改远程的操作。用户一次授权只对当次指定内容有效，不能推定为后续 commit 或 push 的授权；准备提交或推送前，必须先说明范围并取得明确同意。默认只修改工作树并向用户报告。
 - 不新增 `pages/*`/Router/Navigation；不重排或改名 settings 条目；不删旧 index。
 - 不删 `lazy`；不拆 effects 配对；不用 `animateTo()`；不在主线程重 I/O。
-- 不打印/提交签名口令、私钥、证书路径。
 - 不假设 `tabs.length > 0` 就有 `currentTab`；不把 `meowTarget` 写小写；不假设新窗口自动带 URL。
 - 不在未理解 `NodeController` 生命周期时改 `attachWeb/detachWeb/rebuild`；不跨窗口复用失效的 host/node 引用；不把晚挂载 `@Monitor` 当可靠队列。
 - 新 host：分清范围，创建处与 `reportWindowClose()` 成对，更新 `flows` 头注释与本文件。
@@ -355,7 +386,6 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 - 新按钮：同步 `UnifiedButtonsType`/图标映射/`MeowButton` 分支/默认槽位，保留 `SETTINGS`。
 - 新设置：追加条目 → getter → 明确生效时机 → 跨窗口刷新 → 考虑导入/重置/迁移。
 - 新持久数据：`filesDir`、优先 `saveHybridSafe`、必要时 TaskPool、更新备份白名单/恢复流程。
-- 改完架构/关键路径更新本文件；修完 §12 条目后删除对应行。
 
 ## 11. 常见任务配方
 
@@ -372,24 +402,3 @@ requestDialog(myUi.myDialog, type, param, ignoreOpened)
 **新增持久数据**：放 `filesDir`，大文件/解析用 TaskPool+`@Concurrent`，小数据 `saveHybridSafe`；encode/decode 同一 codec，测 roundtrip/旧文件/损坏文件；加载放延迟任务并处理缺/空/损坏；更新 `backup.ets` 白名单与重启说明；评估多窗口/appClone 关系。
 
 **排查入口**：启动 → `flows.ets`；首页白屏 → Index 条件/`currentTab.url`/`getUrlTitleFromController`；标签/睡眠 → `meowTabsBunch`/`meowTabInfo`；Web 设置 → attach/page 事件/`updateWebSettings`；弹窗 → manager/MeowPlaceForDialogs/goBackUni/WoofUniFrame；设置不生效 → parts/getter/apply/消息；数据 → settings/bookmark/history/storage；多窗口 → EntryAbilityStage/continues/zones/multiwindows。
-
-## 12. 已知问题与风险
-
-> 尚未修复；改相关模块前先复现/确认，修后删条目。编号沿用首次整理时的编号，删除条目不重排。下列问题已做静态核对；标“待验证”的依赖运行时/真机。
-
-| # | 问题 | 位置与说明 |
-|---|---|---|
-| 8 | **Settings 导入/损坏文件抛异常** | `meowManagedSettings.initFrom` 假设 string→string；JSON null、非 string 可能抛错；启动链 await 无捕获，可能不执行 `loadContent`；导入 UI 可能卡 `isExportingData`。静态可证。 |
-| 9 | **设置生效不一致 + 死开关** | AdBlock/ITP 仅在 controller attach 设置，已有 Web 不随切换/导入更新；主标签页 JS/图片/强制深色依赖 `updateWebSettings()`，通常下次加载/刷新生效（`MooSoloWeb` 实时计算）。静态可证。 |
-| 10 | **全量备份导入不闭环** | 只复制文件、不重载 host；UI 提示可能需重启，但重启前操作可能用旧内存覆盖导入；picker 的 `fileSuffixFilters` 无点，匹配性待真机验证。 |
-| 13 | **书签解析失败仍可保存覆盖** | 书签解析/导入路径对失败或异常 HTML 的判定不足，可能仍进入保存流程覆盖原文件。静态可证。 |
-| 17 | **历史旧标题清理未检查 deleteHistory 结果** | `meowTabInfo.tryPunchHistoryWebState`：新记录已保存成功，但 `deleteHistory()` 返回 false 时仍会修改内存中的旧标题并广播；仅影响旧重复标题清理（best-effort）。静态可证。 |
-| 18 | **UA-CH 与 UA 的剩余不一致** | Chrome/Edge、Opera/Opera GX、Samsung Browser、Yandex Browser、Vivaldi（带 UA token 时）、Android WebView 以及 OpenHarmony/HuaweiBrowser 的 UA 已按 UA 生成 UA-CH。仍存在：Firefox 及其他未适配 UA 回退真实 HarmonyOS metadata；Brave/Arc 等无独立 UA token 的 Chromium 浏览器只能按 Google Chrome 处理；Firefox/Safari 真实不发 UA-CH，但 ArkWeb 的 UA-CH 是进程级开关，只能通过策略设置 `off` 全局关闭，无法按 tab 关闭；`navigator.platform`/`vendor` 仍为 ArkWeb legacy 值；Linux 架构、Linux platformVersion、浏览器完整版本与 GREASE 品牌等只能约定或无法从 UA 精确推导；桌面 profile 的 `model` 按产品决定保留 ArkWeb 默认值（手机上是真实 `productModel`）（见 §7）。issue #125 的历史站点观测基于此前“全部如实报告”的行为，当前需重新回归。 |
-
-**架构风险/待真机验证**：多窗口身份依赖 `lastCreatedInstanceKey`/`windowIds` 末项/`lastFocusedWindowId`/`Index.getLastWindowId()`，并发建窗或页面恢复可能串窗；`onWant` 固定投递 `lastFocusedWindowId`（显式 `instanceKey` 指向非焦点窗口时可能错）。关闭清理 async 未 await，早于 `onLoadContent` 关闭可能泄漏 key；140/300ms 定时器未随关闭取消。跨窗口拖标签复用原窗口 `BuilderNode`/`WebviewController`。对话框单槽、冷启动 `meowTarget` 竞态、`closeAll()` 同步 splice 风险。effects 与布局强耦合；`MooSoloWeb` 能力不完整；`listenPowerSave` 未调用（死代码）。
-
-## 13. 维护与阅读顺序
-
-**推荐阅读顺序**：`flows.ets` → `EntryAbilityStage`/`EntryAbility` → `meowAppHost`/`meowUiHost` → `pages/Index.ets`（先看 build 层次）→ `components/settings.ets`+`constants.ets` → `meowTabsBunch` → `meowTabInfo` → `WebNode.ets` → `defaultSettingsEntries`/`meowManagedSettings`/`meowSettingsEntry` → 书签/历史/下载 → `meowDialogManager`/`MeowPlaceForDialogs`/`WoofUniFrame` → 按需看 parts/dialogs 与 `utils/storage.ets`。
-
-**维护**：本文件是 onboarding 与协作入口；架构、生命周期、host 清单、settings 索引约定、构建命令或已知问题变化时同步更新。保持简洁，细节链接源码；实际行为与本文不一致时以代码和可复现结果为准并修正文档。修复 §12 后请更新对应条目。
