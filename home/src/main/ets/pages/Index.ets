@@ -27,7 +27,7 @@ import lazy { defaultAnimation, getColor, isPreferRightHand, isTabsStyleVertical
 import lazy { dropEventToScratchingBoard } from '../hosts/app/scratchingboard/scripts/drop';
 import lazy { getMyResource } from '../hosts/system/resources/scripts/helpers';
 import { meowAppHost } from '../hosts/system/windows/classes/meowAppHost';
-import { endDragUiInAllWindows, meowUiFullscreenStatus, meowUiGoBackSource, meowUiHost } from '../hosts/system/windows/classes/meowUiHost';
+import { meowDragArea, meowUiFullscreenStatus, meowUiGoBackSource, meowUiHost } from '../hosts/system/windows/classes/meowUiHost';
 import { getCreateMyApp } from '../hosts/system/windows/scripts/helpers';
 import lazy { meowAppMessageType } from '../hosts/system/windows/scripts/messaging';
 import { getLastWindowId } from '../hosts/system/windows/scripts/multiwindows';
@@ -101,35 +101,10 @@ struct Index {
             // Sidebars
             Row({ space: standardSpacing }) {
               if (this.myUi.showingVerticalTabs) {
-                MeowTabsVertical({
-                  myUi: this.myUi,
-                  onItemDragStart: () => {
-                    this.onDragFromSideArea();
-                  },
-                  onDropMe: () => {
-                    this.onDropSideArea();
-                  },
-                  onDragLeaveSidebar: () => {
-                    this.onDragLeaveSideArea();
-                  }
-                });
+                MeowTabsVertical({ myUi: this.myUi });
               }
               if (this.myUi.showSidebar) {
-                MeowSidebar({
-                  myUi: this.myUi,
-                  onItemDragStart: () => {
-                    this.onDragFromSideArea();
-                  },
-                  onDropSidebar: () => {
-                    this.onDropSideArea();
-                  },
-                  onDragEnterSidebar: () => {
-                    this.onDragEnterSideArea();
-                  },
-                  onDragLeaveSidebar: () => {
-                    this.onDragLeaveSideArea();
-                  }
-                });
+                MeowSidebar({ myUi: this.myUi });
               }
             }
             .visibility((this.myUi.showingVerticalTabs || this.myUi.showSidebar) ? Visibility.Visible : Visibility.Hidden)
@@ -148,26 +123,19 @@ struct Index {
               this.actionsOnSideAreaChange(o, n);
             })
             .onHover((isHover) => {
-              this.actionsOnSideAreaHover(isHover);
+              this.myUi.setSideAreaHover(isHover);
             })
             .onDrop((e) => {
-              this.onDropSideArea();
-              this.dropToScratchingBoard(e);
+              dropEventToScratchingBoard(e, this.getUIContext(), this.myUi, meowDragArea.SIDE_AREA, 'Index][sideDrop');
             })
             .onDragEnter(() => {
-              this.onDragEnterSideArea();
+              this.myUi.dragAreaEnter(meowDragArea.SIDE_AREA);
             })
             .onDragLeave(() => {
-              // The side-area Row is the target only when the pointer is on the
-              // side area itself; leaving it means leaving the side area.
-              this.myUi.setSideAreaDragBlock(false);
-              this.onDragLeaveSideArea();
+              this.myUi.dragAreaLeave(meowDragArea.SIDE_AREA);
             })
             .onDragMove(() => {
-              // Re-assert hover while the pointer is still over the side area.
-              // This also restores the prompt if the watchdog expired during a pause.
-              this.myUi.setSideAreaDragBlock(true);
-              this.myUi.scheduleDropHover(true, 0);
+              this.myUi.dragAreaMove(meowDragArea.SIDE_AREA);
             })
             .gesture(
               PanGesture({ direction: PanDirection.Left | PanDirection.Right })
@@ -285,23 +253,16 @@ struct Index {
     .height('100%')
     .width('100%')
     .onDragEnter(() => {
-      // Root is the target only outside the side area.
-      this.myUi.setSideAreaDragBlock(false);
-      // Restore auto-shrink expectation if the pointer left the side area during a drag.
-      this.actionsOnSideAreaHover(false);
-      this.onDragEnterAnyArea();
+      this.myUi.dragAreaEnter(meowDragArea.ROOT);
     })
     .onDragLeave(() => {
-      this.onDragLeaveAnyArea();
+      this.myUi.dragAreaLeave(meowDragArea.ROOT);
     })
     .onDragMove(() => {
-      // Re-assert hover while the pointer is still over the root drop area.
-      this.myUi.setSideAreaDragBlock(false);
-      this.myUi.scheduleDropHover(true, 0);
+      this.myUi.dragAreaMove(meowDragArea.ROOT);
     })
     .onDrop((e) => {
-      this.onDropAnyArea();
-      this.dropToScratchingBoard(e);
+      dropEventToScratchingBoard(e, this.getUIContext(), this.myUi, meowDragArea.ROOT, 'Index][rootDrop');
     })
     .onAppear(() => {
       this.actionsOnAppear();
@@ -430,32 +391,6 @@ struct Index {
     // meow(`New sideAreaWidth: ${this.myUi.sideAreaWidth}`, 'index][actionsOnSideAreaChange', meowLevel.INFO);
   }
 
-  actionsOnSideAreaHover(isHover: boolean) {
-    if (!(sideAreaShrinkAuto())) {
-      return;
-    }
-    clearTimeout(this.myUi.sideAreaHoverTimeoutId);
-    this.myUi.sideAreaHoverTimeoutId = undefined;
-    // Auto shrink
-    if (isHover) {
-      animateToImmediately(defaultAnimation(), () => {
-        this.myUi.sideAreaShrinkExpect = false;
-      });
-    } else {
-      // A drag over/from the side area blocks auto shrink; don't let a hover
-      // exit scheduled by drag start collapse the side area under the cursor.
-      if (this.myUi.sideAreaShrinkBlock_drag) {
-        return;
-      }
-      this.myUi.sideAreaHoverTimeoutId = setTimeout(() => {
-        this.myUi.sideAreaHoverTimeoutId = undefined;
-        animateToImmediately(defaultAnimation(), () => {
-          this.myUi.sideAreaShrinkExpect = true;
-        });
-      }, 10);
-    }
-  }
-
   actionsOnSideAreaPanGestureEnd() {
     if (sideareaShouldBeOnTheRight()) {
       // meow(`Pan gesture END. Sidebar on the right, pan_x = ${this.pan_x}`, 'Index', meowLevel.WARN);
@@ -496,69 +431,6 @@ struct Index {
         }
       }
     }
-  }
-
-  // Drag drop side area
-
-  /**
-   * Something is dragged away from the side area.
-   * We set the drag block.
-   */
-  onDragFromSideArea() {
-    this.myUi.setSideAreaDragBlock(true);
-  }
-
-  /**
-   * Something is dragged into the side area.
-   * Set the drag block.
-   */
-  onDragEnterSideArea() {
-    this.myUi.setSideAreaDragBlock(true);
-    this.onDragEnterAnyArea();
-  }
-
-  /**
-   * Something is dragged out of the side area.
-   * Release the drag block.
-   */
-  onDragLeaveSideArea() {
-    this.onDragLeaveAnyArea();
-  }
-
-  /**
-   * Something is dropped to the side area.
-   * Release all drag UI state and cancel auto shrink so the dropped side area stays open.
-   */
-  onDropSideArea() {
-    endDragUiInAllWindows('drop-side-area');
-    // Dropping into the side area keeps it expanded instead of auto shrinking immediately.
-    this.myUi.clearDragUi('drop-side-area', true);
-  }
-
-  // Drag drop ANY area
-
-  onDragEnterAnyArea() {
-    this.myUi.scheduleDropHover(true);
-  }
-
-  onDragLeaveAnyArea() {
-    this.myUi.scheduleDropHover(false);
-  }
-
-  onDropAnyArea() {
-    endDragUiInAllWindows('drop-any-area');
-  }
-
-  // Scratching board
-
-  /**
-   * Something is dropped to the scratching board.
-   * @param e The event to be processed.
-   */
-  dropToScratchingBoard(e: DragEvent) {
-    console.log(' ');
-    meow(`Into Scratching Board! 快到碗裡來！`, 'Index][SideArea][onDrop', meowLevel.WARN);
-    dropEventToScratchingBoard(e, this.getUIContext(), this.myUi, 'Index][dropToScratchingBoard');
   }
 
   // Values

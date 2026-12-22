@@ -1,7 +1,7 @@
 import lazy { url } from '@kit.ArkTS';
 import lazy { meow, meowLevel } from '../../../../catstypicalframework/utils/catsLogger';
 import lazy { measureTextWidth } from '../../../../catstypicalframework/utils/ui';
-import { endDragUiInAllWindows, meowUiHost } from '../../../../hosts/system/windows/classes/meowUiHost';
+import { meowDragArea, meowUiHost } from '../../../../hosts/system/windows/classes/meowUiHost';
 import lazy { dropEventToScratchingBoard } from '../../../../hosts/app/scratchingboard/scripts/drop';
 import { AddressBarStatuses } from '../../../../hosts/system/windows/scripts/addressBarStatuses';
 import { MooTextModifier } from '../../../common/MooTextModifier';
@@ -176,25 +176,24 @@ struct MeowAddressBar {
    * dragged data to the scratchboard instead of the input.
    */
   addressBarOnDragEnter() {
-    // The address bar is outside the side area; release its drag block and
-    // show the same prompt as the root/side drop areas.
-    this.myUi.setSideAreaDragBlock(false);
-    this.myUi.setBookmarkDragHover(undefined);
-    this.myUi.scheduleDropHover(true, 0);
+    this.myUi.dragAreaEnter(meowDragArea.ADDRESS_BAR);
   }
 
   addressBarOnDragLeave() {
-    // Debounced: if the drag moves on to another target that shows the prompt
-    // (root/side), that target's enter callback takes over the timer.
-    this.myUi.scheduleDropHover(false);
+    this.myUi.dragAreaLeave(meowDragArea.ADDRESS_BAR);
   }
 
   addressBarOnDrop(event: DragEvent) {
-    endDragUiInAllWindows('address-bar-drop');
     // Handle the drop even if the address bar was still the active target at
     // release time (the next frame would normally route it to the root area).
-    dropEventToScratchingBoard(event, this.getUIContext(), this.myUi, 'MeowAddressBar][addressBarOnDrop');
-    event.setResult(DragResult.DRAG_SUCCESSFUL);
+    dropEventToScratchingBoard(
+      event,
+      this.getUIContext(),
+      this.myUi,
+      meowDragArea.ADDRESS_BAR,
+      'MeowAddressBar][addressBarOnDrop',
+      true
+    );
   }
 
   /**

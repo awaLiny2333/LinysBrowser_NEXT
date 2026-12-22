@@ -2,7 +2,7 @@ import { unifiedDataChannel } from '@kit.ArkData';
 import { UIContext } from '@kit.ArkUI';
 import lazy { meow, meowLevel } from '../../../../catstypicalframework/utils/catsLogger';
 import { defaultAnimation } from '../../../../components/settings';
-import { meowUiHost } from '../../../system/windows/classes/meowUiHost';
+import { meowDragArea, meowUiHost } from '../../../system/windows/classes/meowUiHost';
 import lazy { getMyBoard } from './helpers';
 
 /**
@@ -14,9 +14,22 @@ import lazy { getMyBoard } from './helpers';
  * @param uiContext Used to resolve the temporary directory for images.
  * @param myUi The window that received the drop; its sidebar switches to the
  *             scratching board when that panel is configured.
+ * @param area The drag area that received the drop (root, side area, address bar).
  * @param tag Log tag for diagnostics.
+ * @param markSuccess Whether to report DRAG_SUCCESSFUL; used by the address bar.
  */
-export function dropEventToScratchingBoard(event: DragEvent, uiContext: UIContext, myUi: meowUiHost, tag: string = 'dropEventToScratchingBoard') {
+export function dropEventToScratchingBoard(
+  event: DragEvent,
+  uiContext: UIContext,
+  myUi: meowUiHost,
+  area: meowDragArea,
+  tag: string = 'dropEventToScratchingBoard',
+  markSuccess: boolean = false
+) {
+  // Clear the drag UI first; the business handling below may throw.
+  myUi.dragAreaDrop(area);
+  meow(`Into Scratching Board! 快到碗裡來！`, tag, meowLevel.WARN);
+
   let records: unifiedDataChannel.UnifiedRecord[] = [];
   try {
     records = event.getData().getRecords();
@@ -33,4 +46,7 @@ export function dropEventToScratchingBoard(event: DragEvent, uiContext: UIContex
   // Every scratchboard drop (root, side area, address bar) uses this helper,
   // so switching the sidebar here keeps all entry points consistent.
   myUi.showScratchingBoardIfConfigured();
+  if (markSuccess) {
+    event.setResult(DragResult.DRAG_SUCCESSFUL);
+  }
 }

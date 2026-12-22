@@ -16,7 +16,7 @@ import lazy { oopsPreviewQrResults } from '../../../../components/parts/WebConte
 import lazy { defaultAnimation, getColor, getMySettings, isPreferRightHand, useEffects } from '../../../../components/settings';
 import lazy { getCreateMyApp } from '../../../system/windows/scripts/helpers';
 import { meowAppHost } from '../../../system/windows/classes/meowAppHost';
-import lazy { endDragUiInAllWindows } from '../../../system/windows/classes/meowUiHost';
+import lazy { meowDragArea } from '../../../system/windows/classes/meowUiHost';
 import { meowAppMessageType } from '../../../system/windows/scripts/messaging';
 import lazy { contextMenuEnabled, contextMenuImagePreview, contextMenuStripText, contextMenuWebHeight, contextMenuWebPreview } from '../settings';
 import lazy { applyUserAgentClientHints } from '../scripts/userAgents';
@@ -85,13 +85,13 @@ struct MeowWeb {
           }, 10);
         })
         .onDragEnter(() => {
-          this.pk.myUi.clearDragUi('web-enter');
+          this.pk.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_OUTSIDE);
         })
         .onDragLeave(() => {
-          this.pk.myUi.clearDragUi('web-leave');
+          this.pk.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_OUTSIDE);
         })
         .onDrop(() => {
-          endDragUiInAllWindows('web-drop');
+          this.pk.myUi.dragAreaDrop(meowDragArea.PLAIN_SIDEAREA_OUTSIDE);
         })
         .onControllerAttached(() => {
           this.pk.onControllerAttached();

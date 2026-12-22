@@ -4,7 +4,7 @@ import { meow, meowLevel } from "../../../catstypicalframework/utils/catsLogger"
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
 import { domainOf, unifyDestination } from "../../../catstypicalframework/utils/url";
 import { userNewTabUrl } from "../../../hosts/app/tabs/settings";
-import { meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
+import { meowDragArea, meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { meowHistorian } from "../../../hosts/userdata/history/classes/meowHistorian";
 import { MooSoloWeb } from "../../common/MooSoloWeb";
 import lazy { MooSymbolButton } from "../../common/MooSymbolButton";
@@ -30,11 +30,6 @@ struct MeowSidebar {
   @Local theList: [string, string][] = sidebarButtons(); // theList would get directly the address, so all modifications are 通透的!
   // Render
   @Local render: boolean = false;
-  // Events
-  @Event onDropSidebar: () => void;
-  @Event onItemDragStart: () => void;
-  @Event onDragEnterSidebar: () => void;
-  @Event onDragLeaveSidebar: () => void;
   // Web
   @Param @Once controllerMeow: webview.WebviewController = new webview.WebviewController();
 
@@ -53,7 +48,7 @@ struct MeowSidebar {
             DownloadsPanel({
               needPadding: false,
               onDropMe: () => {
-                this.onDropSidebar();
+                this.handleSideAreaDrop();
               }
             });
           } else if (this.myUi.sidebarPage == UnifiedButtonsType.HISTORIES) {
@@ -65,7 +60,7 @@ struct MeowSidebar {
                   this.genericRequestVisit(url);
                 },
                 onDropMe: () => {
-                  this.onDropSidebar();
+                  this.handleSideAreaDrop();
                 }
               });
             }
@@ -73,20 +68,9 @@ struct MeowSidebar {
             // Bookmarks
             MeowBookmarksPanel({
               myUi: this.myUi, needPadding: false, panelWidth: this.sidebarWidth, columnWidth: this.sidebarWidth, maxColumn: 1,
+              inSidebar: true,
               requestVisit: (url) => {
                 this.genericRequestVisit(url);
-              },
-              onItemDragStart: () => {
-                this.onItemDragStart();
-              },
-              onDropColumn: () => {
-                this.onDropSidebar();
-              },
-              onDragEnterColumn: () => {
-                this.onDragEnterSidebar();
-              },
-              onDragLeaveColumn: () => {
-                this.onDragLeaveSidebar();
               }
             });
           }
@@ -99,10 +83,7 @@ struct MeowSidebar {
             autoLoadUrlOnControllerAttached: !sidebarContentIconSet.has(this.myUi.sidebarPage),
             radius: useEffects() ? defaultInnerRadius : 0,
             onDropMe: () => {
-              this.onDropSidebar();
-            },
-            onDragLeaveMe: () => {
-              this.onDragLeaveSidebar();
+              this.handleSideAreaDrop();
             }
           })
             .visibility(!sidebarContentIconSet.has(this.myUi.sidebarPage) ? Visibility.Visible : Visibility.None);
@@ -126,6 +107,14 @@ struct MeowSidebar {
     .alignItems(sideareaShouldBeOnTheRight() ? HorizontalAlign.Start : HorizontalAlign.End)
     .width(this.myUi.sideAreaShrunkSummarized ? defaultSidebarShrunkWidth : this.sidebarWidth)
     .height('100%');
+  }
+
+  /**
+   * Any drop inside the sidebar (search inputs, bookmark columns, custom web)
+   * finishes the drag and keeps the side area expanded.
+   */
+  handleSideAreaDrop() {
+    this.myUi.dragAreaDrop(meowDragArea.SIDE_AREA);
   }
 
   genericRequestVisit(url: string) {

@@ -1,5 +1,5 @@
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
-import { endDragUiInAllWindows, meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
+import { meowDragArea, meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { MooSymbolButton } from "../../common/MooSymbolButton";
 import { MooSymbolButtonSmall } from "../../common/MooSymbolButtonSmall";
 import { MooTextModifier } from "../../common/MooTextModifier";
@@ -12,10 +12,6 @@ struct MeowTabsVertical {
   @Param @Require myUi: meowUiHost;
   // Local
   listController: ListScroller = new ListScroller();
-  // Event
-  @Event onItemDragStart: () => void;
-  @Event onDropMe: () => void;
-  @Event onDragLeaveSidebar: () => void;
 
   build() {
     Column({ space: standardSpacing * 0.75 }) {
@@ -82,7 +78,7 @@ struct MeowTabsVertical {
               }
               .draggable(!item.item.restoringWebState)
               .onDragStart((event) => {
-                this.onItemDragStart();
+                this.myUi.startDragFromSideArea();
                 const unifiedData = this.myUi.myTabs.dropTabIntoMyAppTunnel(item.item);
                 event.setData(unifiedData);
               })
@@ -140,26 +136,18 @@ struct MeowTabsVertical {
     .height('100%')
     .width(this.myUi.sideAreaShrunkSummarized ? defaultTabsVerticalShrunkWidth : this.verticalTabsWidth)
     .onDragEnter(() => {
-      // The vertical tab strip is not a scratchboard target, but it is inside
-      // the side area: keep the side area expanded while the drag is over it.
-      this.myUi.setSideAreaDragBlock(true);
-      this.myUi.scheduleDropHover(false, 0);
-      this.myUi.setBookmarkDragHover(undefined);
+      this.myUi.dragAreaEnter(meowDragArea.VERTICAL_TABS);
     })
     .onDragMove(() => {
-      this.myUi.setSideAreaDragBlock(true);
-      this.myUi.scheduleDropHover(false, 0);
+      this.myUi.dragAreaMove(meowDragArea.VERTICAL_TABS);
     })
     .onDragLeave(() => {
-      // Still inside the side area: keep the side-area block, clear only hover.
-      this.myUi.clearDragHover('vertical-tabs-leave');
-      this.onDragLeaveSidebar();
+      this.myUi.dragAreaLeave(meowDragArea.VERTICAL_TABS);
     })
     .onDrop((event) => {
-      endDragUiInAllWindows('tab-drop');
+      this.myUi.dragAreaDrop(meowDragArea.VERTICAL_TABS);
       this.myUi.myTabs.receiveTabFromMyAppTunnel();
       event.setResult(DragResult.DRAG_SUCCESSFUL);
-      this.onDropMe();
     });
   }
 

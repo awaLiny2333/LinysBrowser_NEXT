@@ -1,12 +1,15 @@
 import { AppStorageV2 } from '@kit.ArkUI';
+import { unifiedDataChannel } from '@kit.ArkData';
 import { meow, meowLevel } from '../../../catstypicalframework/utils/catsLogger';
-import { meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
+import { meowDragArea, meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
 import { globalMessage, meowAppMessageType } from '../../../hosts/system/windows/scripts/messaging';
 import { meowBookmarkItem } from '../../../hosts/userdata/bookmarks/classes/meowBookmarkItem';
 import { meowBookmarkStash } from '../../../hosts/userdata/bookmarks/classes/meowBookmarkStash';
 import { minimumCardWidth, standardSpacing } from '../../constants';
 import { defaultAnimation, isPreferRightHand } from '../../settings';
 import { BookmarksColumn } from './BookmarksColumn';
+
+let nextBookmarksPanelId = 0;
 
 /**
  * Be the most convenient bookmark manager in the industry!!! :O
@@ -16,6 +19,7 @@ struct MeowBookmarksPanel {
   // Config
   @Param @Once needPadding: boolean = true;
   @Param @Once selectMode: boolean = false; // False for normal (display and edit) mode, true for select mode.
+  @Param @Once inSidebar: boolean = false; // Passed through to columns for drag-area semantics.
   // Hosts
   @Param @Require myUi: meowUiHost;
   @Local myBookmarks: meowBookmarkStash = AppStorageV2.connect(meowBookmarkStash)!;
@@ -23,11 +27,10 @@ struct MeowBookmarksPanel {
   @Param @Once panelWidth: number = 0;
   @Param @Once maxColumn: number = 1;
   @Param @Once columnWidth: number = 0;
-  // Events (Drag drop)
-  @Event onDragEnterColumn: () => void;
-  @Event onDragLeaveColumn: () => void;
-  @Event onDropColumn: () => void;
-  @Event onItemDragStart: () => void;
+  // Drag drop (panel-wide viewport target)
+  rowId: string = `meow-bookmarks-row-${nextBookmarksPanelId++}`;
+  columnDrops: Map<number, (records: unifiedDataChannel.UnifiedRecord[]) => boolean> = new Map();
+  columnScrollBottoms: Map<number, () => void> = new Map();
   // Events (Panel)
   @Event requestVisit: (url: string) => void;
   @Event onSelect: (folder: meowBookmarkItem, path: string) => void; // Called when this column folder is selected. For select mode only.
@@ -54,23 +57,16 @@ struct MeowBookmarksPanel {
             BookmarksColumn({
               myUi: this.myUi,
               selectMode: this.selectMode,
+              inSidebar: this.inSidebar,
               canCloseThis: item.index > 0,
               columnWidth: this.cWidth,
               avoidBar: this.maxC < this.myUi.openedStack.length,
               selectedItem: this.myUi.openedIndexOfLevels[item.index],
               folder: item.item,
               level: item.index,
-              onItemDragStart: () => {
-                this.onItemDragStart();
-              },
-              onDragEnterColumn: () => {
-                this.onDragEnterColumn();
-              },
-              onDragLeaveColumn: () => {
-                this.onDragLeaveColumn();
-              },
-              onDropColumn: () => {
-                this.onDropColumn();
+              registerColumn: (level: number, drop: (records: unifiedDataChannel.UnifiedRecord[]) => boolean, scrollBottom: () => void) => {
+                this.columnDrops.set(level, drop);
+                this.columnScrollBottoms.set(level, scrollBottom);
               },
               requestSubLevelOpen: (folder) => {
                 animateToImmediately(defaultAnimation(), () => {
@@ -114,7 +110,8 @@ struct MeowBookmarksPanel {
       .direction(isPreferRightHand() ? Direction.Ltr : Direction.Rtl)
       .justifyContent(isPreferRightHand() ? FlexAlign.End : FlexAlign.Start)
       .alignItems(VerticalAlign.Bottom)
-      .padding(this.needPadding ? standardSpacing : 0);
+      .padding(this.needPadding ? standardSpacing : 0)
+      .id(this.rowId);
     }
     .scrollBar(this.maxC < this.myUi.openedStack.length ? BarState.On : BarState.Off)
     .onAreaChange((oldValue, newValue) => {
@@ -125,7 +122,113 @@ struct MeowBookmarksPanel {
     .direction(isPreferRightHand() ? Direction.Rtl : Direction.Ltr)
     .width('100%')
     .edgeEffect(EdgeEffect.Spring)
-    .scrollable(ScrollDirection.Horizontal);
+    .scrollable(ScrollDirection.Horizontal)
+    .onDragEnter((event: DragEvent) => {
+      this.onPanelDragEnter(event);
+    })
+    .onDragMove((event: DragEvent) => {
+      this.onPanelDragMove(event);
+    })
+    .onDragLeave(() => {
+      this.onPanelDragLeave();
+    })
+    .onDrop((event: DragEvent) => {
+      this.onPanelDrop(event);
+    });
+  }
+
+  /**
+   * The drop area reported to meowUiHost for this panel.
+   */
+  get dragArea() {
+    return this.inSidebar ? meowDragArea.BOOKMARK_COLUMN_IN_SIDE : meowDragArea.BOOKMARK_COLUMN_IN_DIALOG;
+  }
+
+  /**
+   * Resolves which column is under the pointer.
+   *
+   * The panel's horizontal Scroll is the only drop target; columns have no
+   * drop handlers. This avoids the ArkUI drag target lookup finding columns
+   * that are clipped by the Scroll (it does not consider clipping), while
+   * still letting any visible column receive a drop.
+   */
+  getDragTargetLevel(event: DragEvent): number {
+    const count = this.myUi.openedStack.length;
+    if (count <= 0) {
+      return -1;
+    }
+    const width = this.cWidth;
+    if (!(width > 0)) {
+      return -1;
+    }
+    try {
+      const ui = this.getUIContext();
+      const row = ui.getComponentUtils().getRectangleById(this.rowId);
+      if (!row || !(row.size.width > 0)) {
+        return -1;
+      }
+      const pointerPx = ui.vp2px(event.getWindowX());
+      const rowLeftPx = row.windowOffset.x;
+      const paddingPx = ui.vp2px(this.needPadding ? standardSpacing : 0);
+      const columnPx = ui.vp2px(width);
+      const gapPx = ui.vp2px(standardSpacing * 0.75);
+      // The Row may be stretched to the viewport when the columns are narrower
+      // than it; both justifyContent cases (End for LTR, Start for RTL) leave
+      // the free space on the left side of the Row.
+      const contentPx = paddingPx * 2 + count * columnPx + (count - 1) * gapPx;
+      const contentLeftPx = paddingPx + Math.max(0, row.size.width - contentPx);
+      let raw = Math.floor((pointerPx - rowLeftPx - contentLeftPx) / (columnPx + gapPx));
+      raw = Math.max(0, Math.min(count - 1, raw));
+      return isPreferRightHand() ? raw : count - 1 - raw;
+    } catch (e) {
+      meow(`Failed to resolve bookmark column: ${e}`, 'MeowBookmarksPanel][getDragTargetLevel', meowLevel.WARN);
+      return -1;
+    }
+  }
+
+  getTargetFolder(event: DragEvent) {
+    const level = this.getDragTargetLevel(event);
+    return level >= 0 && level < this.myUi.openedStack.length ? this.myUi.openedStack[level] : undefined;
+  }
+
+  onPanelDragEnter(event: DragEvent) {
+    this.myUi.dragAreaEnter(this.dragArea, this.getTargetFolder(event));
+  }
+
+  onPanelDragMove(event: DragEvent) {
+    this.myUi.dragAreaMove(this.dragArea, this.getTargetFolder(event));
+  }
+
+  onPanelDragLeave() {
+    this.myUi.dragAreaLeave(this.dragArea);
+  }
+
+  onPanelDrop(event: DragEvent) {
+    const level = this.getDragTargetLevel(event);
+    // Clear drag UI before any business logic: getData()/receiveDrop() must not
+    // be able to leave stale drag state behind.
+    this.myUi.dragAreaDrop(this.dragArea);
+
+    let records: unifiedDataChannel.UnifiedRecord[] = [];
+    try {
+      records = event.getData().getRecords();
+    } catch (e) {
+      meow(`Error handling drag event: ${e}`, 'MeowBookmarksPanel][onPanelDrop', meowLevel.ERROR);
+      event.setResult(DragResult.DRAG_FAILED);
+      return;
+    }
+
+    const drop = level >= 0 ? this.columnDrops.get(level) : undefined;
+    const result = drop ? drop(records) : false;
+    if (result) {
+      event.setResult(DragResult.DRAG_SUCCESSFUL);
+      const scrollBottom = level >= 0 ? this.columnScrollBottoms.get(level) : undefined;
+      if (scrollBottom) {
+        setTimeout(scrollBottom, 10);
+      }
+    } else {
+      event.setResult(DragResult.DRAG_FAILED);
+    }
   }
 
   get maxC() {

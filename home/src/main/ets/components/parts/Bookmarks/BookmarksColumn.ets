@@ -4,7 +4,7 @@ import { defaultInnerRadius } from '../../../catstypicalframework/utils/ui';
 import { openDialogRequestType } from '../../../hosts/system/dialogs/classes/meowDialogManager';
 import { requestDialog } from '../../../hosts/system/dialogs/scripts/dialog';
 import { meowAppHost } from '../../../hosts/system/windows/classes/meowAppHost';
-import { endDragUiInAllWindows, meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
+import { endDragUiInAllWindows, meowDragArea, meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
 import { getCreateMyApp } from '../../../hosts/system/windows/scripts/helpers';
 import { globalMessage, meowAppMessageType } from '../../../hosts/system/windows/scripts/messaging';
 import { meowBookmarkItem } from '../../../hosts/userdata/bookmarks/classes/meowBookmarkItem';
@@ -26,6 +26,7 @@ export const meowBookmarkItemUnifiedType = 'ApplicationDefined.meowBookmarkItem.
 struct BookmarksColumn {
   // Config
   @Param @Once selectMode: boolean = false; // False for normal (display and edit) mode, true for select mode.
+  @Param @Once inSidebar: boolean = false; // True when shown inside the sidebar panel; affects drag-area semantics.
   // Hosts
   @Param @Require myUi: meowUiHost;
   @Local myApp: meowAppHost = getCreateMyApp(); // For event receiving.
@@ -46,17 +47,14 @@ struct BookmarksColumn {
   @Event requestSaveAndBroadcastSync: () => void; // Request the MeowBookmarksPanel to save changes to disk, and request an app-wide broadcast of refresh to sync bookmarks statuses.
   @Event requestImport: () => void;
   @Event requestExport: () => void;
-  // Events (Drag drop)
-  @Event onDragEnterColumn: () => void;
-  @Event onDragLeaveColumn: () => void;
-  @Event onDropColumn: () => void;
-  @Event onItemDragStart: () => void;
   // Events (Panel)
   @Event requestSubLevelOpen: (item: meowBookmarkItem) => void; // Open a sub folder
   @Event requestSubLevelClose: () => void; // Close the opening sub folder
   @Event requestCardClose: () => void; // This card is closed
   @Event requestVisit: (url: string) => void;
   @Event onSelect: (item: meowBookmarkItem) => void; // Called when this column folder is selected. For select mode only.
+  // Drag drop: the panel owns the viewport-wide drop target and routes drops to columns by pointer position.
+  @Event registerColumn: (level: number, drop: (records: unifiedDataChannel.UnifiedRecord[]) => boolean, scrollBottom: () => void) => void;
 
   build() {
     Column({ space: standardSpacing }) {
@@ -76,59 +74,20 @@ struct BookmarksColumn {
       this.BottomControl();
     }
     .width(this.columnWidth)
-    .animation(defaultAnimation())
-    .onDragEnter(() => {
-      this.myUi.setBookmarkDragHover(this.folder);
-      this.onDragEnterColumn();
-      // A bookmark column consumes the drop: showing the scratchboard prompt
-      // here would mislead the user. Keep the side-area block, clear the prompt.
-      this.myUi.scheduleDropHover(false, 0);
-    })
-    .onDragMove(() => {
-      // Re-assert this column as the hover target (also after a watchdog expiry).
-      // Do not touch the side-area block here: this column may live in the
-      // bookmarks dialog, where forcing the underlying side area open would be wrong.
-      this.myUi.setBookmarkDragHover(this.folder);
-      this.myUi.scheduleDropHover(false, 0);
-    })
-    .onDragLeave(() => {
-      // Still inside the side area: keep the side-area block, clear only hover.
-      this.myUi.clearDragHover('bookmark-column-leave');
-      this.onDragLeaveColumn();
-    })
-    .onDrop((event: DragEvent) => {
-      // Clear drag UI before any business logic: this column may live in a dialog
-      // (onDropColumn is a no-op) and getData() may throw.
-      endDragUiInAllWindows('bookmark-column-drop');
-      this.onDropColumn(); // Simply report to upper level panel. E.g. to notify an extention of the sidebar.
-
-      // Deal with the drops
-      let records: unifiedDataChannel.UnifiedRecord[];
-      try {
-        records = event.getData().getRecords();
-      } catch (e) {
-        meow(`Error handling drag event: ${e}`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
-        return;
-      }
-
-      // Process after getting the data.
-      const result = this.receiveDrop(records);
-
-      // Feedback to determine if the bookmark items are ok to be deleted.
-      if (result) {
-        event.setResult(DragResult.DRAG_SUCCESSFUL);
-        setTimeout(() => {
-          this.listScroller.scrollEdge(Edge.Bottom);
-        }, 10);
-      } else {
-        event.setResult(DragResult.DRAG_FAILED);
-      }
-    });
+    .animation(defaultAnimation());
   }
 
   getFolderChildren() {
     this.refreshFlag; // To refresh!
     return Array.from(this.folder.children);
+  }
+
+  /**
+   * The drag area this column reports to meowUiHost. Columns inside the sidebar
+   * keep the side area blocked/expanded; dialog columns are plain bookmark columns.
+   */
+  get dragArea() {
+    return this.inSidebar ? meowDragArea.BOOKMARK_COLUMN_IN_SIDE : meowDragArea.BOOKMARK_COLUMN_IN_DIALOG;
   }
 
   /**
@@ -139,12 +98,17 @@ struct BookmarksColumn {
     return this.myUi.bookmarkDragHover === this.folder;
   }
 
+  aboutToAppear(): void {
+    // The panel routes drops to the column instance registered for each level.
+    this.registerColumn(this.level, (records: unifiedDataChannel.UnifiedRecord[]): boolean => this.receiveDrop(records), (): void => {
+      this.listScroller.scrollEdge(Edge.Bottom);
+    });
+  }
+
   aboutToDisappear(): void {
     // A column can be removed while it is the current drag target (e.g. a
-    // bookmark refresh closes the open folder). Do not leave host hover set.
-    if (this.myUi.bookmarkDragHover === this.folder) {
-      this.myUi.clearDragHover('bookmark-column-disappear');
-    }
+    // bookmark refresh closes the open folder). The host checks folder identity.
+    this.myUi.dragAreaLeave(this.dragArea, this.folder);
   }
 
   @Monitor('folder')
@@ -235,7 +199,9 @@ struct BookmarksColumn {
                 // and therefore ensure that the folder dragged is not an "opened" folder:
                 globalMessage(meowAppMessageType.BOOKMARKS_DRAGGED, item.item);
                 // Drag.
-                this.onItemDragStart();
+                if (this.inSidebar) {
+                  this.myUi.startDragFromSideArea();
+                }
                 this.sendDrag(event, item.item);
               })
               .onDragEnd(() => {

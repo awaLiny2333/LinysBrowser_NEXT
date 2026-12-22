@@ -1,5 +1,5 @@
 import { defaultInnerRadius } from "../../../catstypicalframework/utils/ui";
-import { endDragUiInAllWindows, meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
+import { meowDragArea, meowUiHost } from "../../../hosts/system/windows/classes/meowUiHost";
 import { MooSymbolButton } from "../../common/MooSymbolButton";
 import { MooSymbolButtonSmall } from "../../common/MooSymbolButtonSmall";
 import { MooTextModifier } from "../../common/MooTextModifier";
@@ -124,13 +124,13 @@ struct MeowTabsHorizontal {
     .height(textInputSlimHeight)
     .width('100%')
     .onDragEnter(() => {
-      this.myUi.clearDragUi('horizontal-tabs-enter');
+      this.myUi.dragAreaEnter(meowDragArea.HORIZONTAL_TABS);
     })
     .onDragLeave(() => {
-      this.myUi.clearDragUi('horizontal-tabs-leave');
+      this.myUi.dragAreaLeave(meowDragArea.HORIZONTAL_TABS);
     })
     .onDrop((event) => {
-      endDragUiInAllWindows('tab-drop');
+      this.myUi.dragAreaDrop(meowDragArea.HORIZONTAL_TABS);
       this.myUi.myTabs.receiveTabFromMyAppTunnel();
       event.setResult(DragResult.DRAG_SUCCESSFUL);
     });

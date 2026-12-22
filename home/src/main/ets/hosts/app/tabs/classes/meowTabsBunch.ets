@@ -253,9 +253,6 @@ export class meowTabsBunch {
     this.switchTo(tabInfo);
     tabInfo.saveWebState('move');
     tabInfo.wsBackupReqTmId = undefined;
-
-    // UI
-    this.myUi.clearDragUi('tab-received');
   }
 
   /**

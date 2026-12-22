@@ -29,6 +29,28 @@ import lazy { meowAppMessage } from "./meowAppMessage";
 const dragUiWatchdogMs = 8000;
 
 /**
+ * The drag-UI role of a drop target. Components only declare which kind of area
+ * they are; meowUiHost owns all hover / side-area / bookmark-column transitions.
+ *
+ * - ROOT / SIDE_AREA / ADDRESS_BAR: scratchboard drop areas that show the prompt.
+ * - HORIZONTAL_TABS / VERTICAL_TABS / BOOKMARK_COLUMN_IN_DIALOG*: business drop targets.
+ * - PLAIN_SIDEAREA_OUTSIDE / PLAIN_SIDEAREA_INSIDE: ordinary drop targets (Web, inputs) that only
+ *   clear drag UI; INSIDE keeps the side-area block so nested targets do not
+ *   collapse the side area while the drag is still inside it.
+ */
+export enum meowDragArea {
+  ROOT = 'root',
+  SIDE_AREA = 'side-area',
+  ADDRESS_BAR = 'address-bar',
+  HORIZONTAL_TABS = 'horizontal-tabs',
+  VERTICAL_TABS = 'vertical-tabs',
+  BOOKMARK_COLUMN_IN_DIALOG = 'bookmark-column-in-dialog',
+  BOOKMARK_COLUMN_IN_SIDE = 'bookmark-column-in-side',
+  PLAIN_SIDEAREA_OUTSIDE = 'plain-sidearea-outside',
+  PLAIN_SIDEAREA_INSIDE = 'plain-sidearea-inside'
+}
+
+/**
  * The statuses that are limited to the current window only.
  */
 @ObservedV2
@@ -200,6 +222,172 @@ export class meowUiHost {
   get hasDragUiState() {
     return this.dropHover || this.sideAreaShrinkBlock_drag || this.bookmarkDragHover !== undefined;
   }
+
+  // Drag area lifecycle
+
+  /**
+   * Handles a drag entering the given kind of drop area.
+   */
+  dragAreaEnter(area: meowDragArea, bookmarkFolder?: meowBookmarkItem) {
+    switch (area) {
+      case meowDragArea.ROOT:
+        this.setSideAreaDragBlock(false);
+        this.setSideAreaHover(false);
+        this.scheduleDropHover(true);
+        break;
+      case meowDragArea.SIDE_AREA:
+        this.setSideAreaDragBlock(true);
+        this.scheduleDropHover(true);
+        break;
+      case meowDragArea.ADDRESS_BAR:
+        this.setSideAreaDragBlock(false);
+        this.setBookmarkDragHover(undefined);
+        this.scheduleDropHover(true, 0);
+        break;
+      case meowDragArea.HORIZONTAL_TABS:
+      case meowDragArea.PLAIN_SIDEAREA_OUTSIDE:
+        this.clearDragUi(`${area}-enter`);
+        break;
+      case meowDragArea.VERTICAL_TABS:
+        this.setSideAreaDragBlock(true);
+        this.scheduleDropHover(false, 0);
+        this.setBookmarkDragHover(undefined);
+        break;
+      case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
+        this.setBookmarkDragHover(bookmarkFolder);
+        this.scheduleDropHover(false, 0);
+        break;
+      case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
+        this.setSideAreaDragBlock(true);
+        this.setBookmarkDragHover(bookmarkFolder);
+        this.scheduleDropHover(false, 0);
+        break;
+      case meowDragArea.PLAIN_SIDEAREA_INSIDE:
+        this.clearDragHover(`${area}-enter`);
+        break;
+    }
+  }
+
+  /**
+   * Refreshes the drag UI while the pointer keeps moving over the area. Also
+   * re-asserts the area's state after a watchdog timeout.
+   */
+  dragAreaMove(area: meowDragArea, bookmarkFolder?: meowBookmarkItem) {
+    switch (area) {
+      case meowDragArea.ROOT:
+        this.setSideAreaDragBlock(false);
+        this.scheduleDropHover(true, 0);
+        break;
+      case meowDragArea.SIDE_AREA:
+        this.setSideAreaDragBlock(true);
+        this.scheduleDropHover(true, 0);
+        break;
+      case meowDragArea.ADDRESS_BAR:
+        this.setSideAreaDragBlock(false);
+        this.setBookmarkDragHover(undefined);
+        this.scheduleDropHover(true, 0);
+        break;
+      case meowDragArea.VERTICAL_TABS:
+        this.setSideAreaDragBlock(true);
+        this.scheduleDropHover(false, 0);
+        break;
+      case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
+      case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
+        this.setBookmarkDragHover(bookmarkFolder);
+        this.scheduleDropHover(false, 0);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Handles a drag leaving the given kind of drop area. If bookmarkFolder is
+   * provided for a bookmark column, the leave is only processed when that
+   * folder is still the hovered column.
+   */
+  dragAreaLeave(area: meowDragArea, bookmarkFolder?: meowBookmarkItem) {
+    switch (area) {
+      case meowDragArea.ROOT:
+      case meowDragArea.ADDRESS_BAR:
+        this.scheduleDropHover(false);
+        break;
+      case meowDragArea.SIDE_AREA:
+        this.setSideAreaDragBlock(false);
+        this.scheduleDropHover(false);
+        break;
+      case meowDragArea.HORIZONTAL_TABS:
+      case meowDragArea.PLAIN_SIDEAREA_OUTSIDE:
+        this.clearDragUi(`${area}-leave`);
+        break;
+      case meowDragArea.VERTICAL_TABS:
+        this.clearDragHover(`${area}-leave`);
+        this.scheduleDropHover(false);
+        break;
+      case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
+      case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
+        if (bookmarkFolder !== undefined && this.bookmarkDragHover !== bookmarkFolder) {
+          return;
+        }
+        this.clearDragHover(`${area}-leave`);
+        this.scheduleDropHover(false);
+        break;
+      case meowDragArea.PLAIN_SIDEAREA_INSIDE:
+        this.clearDragHover(`${area}-leave`);
+        this.scheduleDropHover(false);
+        break;
+    }
+  }
+
+  /**
+   * Clears drag UI when a drop happens. Side-area drops (including vertical
+   * tabs and bookmark columns inside the sidebar) keep the side area expanded.
+   */
+  dragAreaDrop(area: meowDragArea) {
+    const reason = `${area}-drop`;
+    endDragUiInAllWindows(reason);
+    if (area == meowDragArea.SIDE_AREA || area == meowDragArea.VERTICAL_TABS || area == meowDragArea.BOOKMARK_COLUMN_IN_SIDE) {
+      this.clearDragUi(reason, true);
+    }
+  }
+
+  /**
+   * Starts a drag whose source is inside the side area (tabs / bookmarks) and
+   * must not let the side area auto-shrink while dragging.
+   */
+  startDragFromSideArea() {
+    this.setSideAreaDragBlock(true);
+  }
+
+  /**
+   * Handles pointer hover over the side area for auto-shrink. During a drag the
+   * side-area block wins; otherwise the side area expands on hover and shrinks
+   * shortly after the pointer leaves.
+   */
+  setSideAreaHover(isHover: boolean) {
+    if (!sideAreaShrinkAuto()) {
+      return;
+    }
+    clearTimeout(this.sideAreaHoverTimeoutId);
+    this.sideAreaHoverTimeoutId = undefined;
+    if (isHover) {
+      animateToImmediately(defaultAnimation(), () => {
+        this.sideAreaShrinkExpect = false;
+      });
+    } else {
+      if (this.sideAreaShrinkBlock_drag) {
+        return;
+      }
+      this.sideAreaHoverTimeoutId = setTimeout(() => {
+        this.sideAreaHoverTimeoutId = undefined;
+        animateToImmediately(defaultAnimation(), () => {
+          this.sideAreaShrinkExpect = true;
+        });
+      }, 10);
+    }
+  }
+
+  // Low-level drag UI state
 
   /**
    * Schedules dropHover after a short debounce. The epoch guard makes sure a
