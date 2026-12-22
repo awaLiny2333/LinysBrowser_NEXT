@@ -27,6 +27,7 @@ export struct MooSoloWeb {
   @Local myApp: meowAppHost = getCreateMyApp();
   // UI
   @Param @Require myUi: meowUiHost;
+  @Param inSideArea: boolean = false; // True only for the sidebar's custom Web; controls drag area semantics.
   @Param radius: number = 0;
   // Web
   @Param controllerMeow: webview.WebviewController = new webview.WebviewController();
@@ -34,6 +35,10 @@ export struct MooSoloWeb {
   @Event onDropMe: () => void;
   @Event onUrlUpdate: (url: string) => void;
   @Event onWindowExit: () => void;
+
+  get dragArea() {
+    return this.inSideArea ? meowDragArea.PLAIN_SIDEAREA_INSIDE : meowDragArea.PLAIN_SIDEAREA_OUTSIDE;
+  }
 
   build() {
     Web({ src: '', controller: this.controllerMeow })
@@ -62,14 +67,14 @@ export struct MooSoloWeb {
         return intercept;
       })
       .onDragEnter(() => {
-        this.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+        this.myUi.dragAreaEnter(this.dragArea);
       })
       .onDrop(() => {
-        this.myUi.dragAreaDrop(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+        this.myUi.dragAreaDrop(this.dragArea);
         this.onDropMe();
       })
       .onDragLeave(() => {
-        this.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+        this.myUi.dragAreaLeave(this.dragArea);
       })
       .onProgressChange(() => {
         this.updateUrl();

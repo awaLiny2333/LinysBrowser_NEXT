@@ -19,6 +19,8 @@ struct MooTextInputV2 {
   @Event onChange: (c: string) => void;
   @Event onSubmit: () => void;
   @Event onDropMe: () => void;
+  @Event onDragEnterMe: () => void; // Extra hook for callers whose input lives inside the side area.
+  @Event onDragLeaveMe: () => void;
   @Event onFocusMe: () => void;
   @Event onBlurMe: () => void;
 
@@ -51,9 +53,11 @@ struct MooTextInputV2 {
         })
         .onDragEnter(() => {
           clearDragHoverInAllWindows('text-input-enter');
+          this.onDragEnterMe();
         })
         .onDragLeave(() => {
           clearDragHoverInAllWindows('text-input-leave');
+          this.onDragLeaveMe();
         })
         .onDrop(() => {
           endDragUiInAllWindows('text-input-drop');

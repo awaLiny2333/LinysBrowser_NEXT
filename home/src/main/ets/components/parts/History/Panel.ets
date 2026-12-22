@@ -44,6 +44,8 @@ struct HistoryPanel {
   @Event requestVisit: (url: string) => void;
   @Event requestRefreshTitle: (text: string) => void;
   @Event onDropMe: () => void;
+  @Event onDragEnterMe: () => void; // Extra hook for the sidebar's search input.
+  @Event onDragLeaveMe: () => void;
   // Obj
   scroller: Scroller = new Scroller();
 
@@ -154,6 +156,12 @@ struct HistoryPanel {
           },
           onDropMe: () => {
             this.onDropMe();
+          },
+          onDragEnterMe: () => {
+            this.onDragEnterMe();
+          },
+          onDragLeaveMe: () => {
+            this.onDragLeaveMe();
           }
         })
           .onAppear(() => {

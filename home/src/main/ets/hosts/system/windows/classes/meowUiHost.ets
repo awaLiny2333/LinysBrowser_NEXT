@@ -33,7 +33,8 @@ const dragUiWatchdogMs = 8000;
  * they are; meowUiHost owns all hover / side-area / bookmark-column transitions.
  *
  * - ROOT / SIDE_AREA / ADDRESS_BAR: scratchboard drop areas that show the prompt.
- * - HORIZONTAL_TABS / VERTICAL_TABS / BOOKMARK_COLUMN_IN_DIALOG*: business drop targets.
+ * - HORIZONTAL_TABS / VERTICAL_TABS / BOOKMARK_COLUMN_IN_DIALOG / BOOKMARK_COLUMN_IN_SIDE:
+ *   business drop targets.
  * - PLAIN_SIDEAREA_OUTSIDE / PLAIN_SIDEAREA_INSIDE: ordinary drop targets (Web, inputs) that only
  *   clear drag UI; INSIDE keeps the side-area block so nested targets do not
  *   collapse the side area while the drag is still inside it.
@@ -232,7 +233,7 @@ export class meowUiHost {
     switch (area) {
       case meowDragArea.ROOT:
         this.setSideAreaDragBlock(false);
-        this.setSideAreaHover(false);
+        this.resumeSideAreaAutoShrink();
         this.scheduleDropHover(true);
         break;
       case meowDragArea.SIDE_AREA:
@@ -241,6 +242,7 @@ export class meowUiHost {
         break;
       case meowDragArea.ADDRESS_BAR:
         this.setSideAreaDragBlock(false);
+        this.resumeSideAreaAutoShrink();
         this.setBookmarkDragHover(undefined);
         this.scheduleDropHover(true, 0);
         break;
@@ -254,6 +256,8 @@ export class meowUiHost {
         this.setBookmarkDragHover(undefined);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
+        this.setSideAreaDragBlock(false);
+        this.resumeSideAreaAutoShrink();
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
         break;
@@ -263,6 +267,10 @@ export class meowUiHost {
         this.scheduleDropHover(false, 0);
         break;
       case meowDragArea.PLAIN_SIDEAREA_INSIDE:
+        // A plain target inside the side area (e.g. the sidebar's custom Web).
+        // It has no drag-area state of its own, so establish the block here and
+        // cancel any pending auto-shrink from an earlier outside target.
+        this.setSideAreaDragBlock(true);
         this.clearDragHover(`${area}-enter`);
         break;
     }
@@ -292,9 +300,18 @@ export class meowUiHost {
         this.scheduleDropHover(false, 0);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
-      case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
+        this.setSideAreaDragBlock(false);
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
+        break;
+      case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
+        this.setSideAreaDragBlock(true);
+        this.setBookmarkDragHover(bookmarkFolder);
+        this.scheduleDropHover(false, 0);
+        break;
+      case meowDragArea.PLAIN_SIDEAREA_INSIDE:
+        this.setSideAreaDragBlock(true);
+        this.clearDragHover(`${area}-move`);
         break;
       default:
         break;
@@ -314,6 +331,10 @@ export class meowUiHost {
         break;
       case meowDragArea.SIDE_AREA:
         this.setSideAreaDragBlock(false);
+        // Leaving the side area resumes auto-shrink expectation. This matters
+        // when the drag ends outside without a drop, or when the next target
+        // does not call setSideAreaHover(false) itself.
+        this.resumeSideAreaAutoShrink();
         this.scheduleDropHover(false);
         break;
       case meowDragArea.HORIZONTAL_TABS:
@@ -333,7 +354,9 @@ export class meowUiHost {
         this.scheduleDropHover(false);
         break;
       case meowDragArea.PLAIN_SIDEAREA_INSIDE:
+        this.setSideAreaDragBlock(false);
         this.clearDragHover(`${area}-leave`);
+        this.resumeSideAreaAutoShrink();
         this.scheduleDropHover(false);
         break;
     }
@@ -345,10 +368,12 @@ export class meowUiHost {
    */
   dragAreaDrop(area: meowDragArea) {
     const reason = `${area}-drop`;
-    endDragUiInAllWindows(reason);
-    if (area == meowDragArea.SIDE_AREA || area == meowDragArea.VERTICAL_TABS || area == meowDragArea.BOOKMARK_COLUMN_IN_SIDE) {
-      this.clearDragUi(reason, true);
-    }
+    const keepSideAreaExpanded = area == meowDragArea.SIDE_AREA || area == meowDragArea.VERTICAL_TABS
+      || area == meowDragArea.BOOKMARK_COLUMN_IN_SIDE || area == meowDragArea.PLAIN_SIDEAREA_INSIDE;
+    // Clear the other windows first, then this window exactly once with its
+    // final side-area expectation, so we do not flash between two targets.
+    endDragUiInAllWindows(reason, this.windowId);
+    this.clearDragUi(reason, keepSideAreaExpanded);
   }
 
   /**
@@ -385,6 +410,27 @@ export class meowUiHost {
         });
       }, 10);
     }
+  }
+
+  /**
+   * Schedules the side area to shrink after a drag has left it or moved to a
+   * target outside it. Unlike setSideAreaHover(false), this does not depend on
+   * the drag block having already been cleared: the block is set/cleared inside
+   * animateToImmediately, whose closure can be deferred while layouting.
+   * A new drag target inside the side area cancels this timeout via
+   * setSideAreaDragBlock(true).
+   */
+  private resumeSideAreaAutoShrink() {
+    if (!sideAreaShrinkAuto()) {
+      return;
+    }
+    clearTimeout(this.sideAreaHoverTimeoutId);
+    this.sideAreaHoverTimeoutId = setTimeout(() => {
+      this.sideAreaHoverTimeoutId = undefined;
+      animateToImmediately(defaultAnimation(), () => {
+        this.sideAreaShrinkExpect = true;
+      });
+      }, 10);
   }
 
   // Low-level drag UI state
@@ -1156,9 +1202,15 @@ export enum meowUiFullscreenStatus {
  * Clears drag-only UI state in every window. A completed drop or a source-side
  * drag end is global: no window should keep its hover / side-area block.
  * Safe to call from components that don't hold a meowUiHost reference.
+ * @param reason Log reason.
+ * @param exceptWindowId Window to skip, for callers that clear that window
+ *        themselves with a more specific final state.
  */
-export function endDragUiInAllWindows(reason: string) {
+export function endDragUiInAllWindows(reason: string, exceptWindowId?: string) {
   for (const wId of getCreateMyApp().windowIds) {
+    if (wId === exceptWindowId) {
+      continue;
+    }
     const thatUi = AppStorageV2.connect(meowUiHost, `meowUiHost_${wId}`);
     if (thatUi) {
       thatUi.clearDragUi(reason);

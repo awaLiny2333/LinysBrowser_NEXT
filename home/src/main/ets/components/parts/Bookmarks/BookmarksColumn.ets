@@ -1,4 +1,4 @@
-import { unifiedDataChannel, uniformTypeDescriptor } from '@kit.ArkData';
+import { unifiedDataChannel } from '@kit.ArkData';
 import { meow, meowLevel } from '../../../catstypicalframework/utils/catsLogger';
 import { defaultInnerRadius } from '../../../catstypicalframework/utils/ui';
 import { openDialogRequestType } from '../../../hosts/system/dialogs/classes/meowDialogManager';
@@ -9,18 +9,12 @@ import { getCreateMyApp } from '../../../hosts/system/windows/scripts/helpers';
 import { globalMessage, meowAppMessageType } from '../../../hosts/system/windows/scripts/messaging';
 import { meowBookmarkItem } from '../../../hosts/userdata/bookmarks/classes/meowBookmarkItem';
 import { nowHtmlTimestamp } from '../../../hosts/userdata/bookmarks/scripts/helpers';
+import { meowBookmarkItemUnifiedType } from '../../../hosts/userdata/bookmarks/scripts/drop';
 import { MooStringItem } from '../../common/MooStringItem';
 import { MooSymbolButton } from '../../common/MooSymbolButton';
 import { MooTextModifier } from '../../common/MooTextModifier';
 import { meowThemeColorType, mooTextType, standardSpacing } from '../../constants';
 import { defaultAnimation, getColor, isPreferRightHand, useEffects } from '../../settings';
-
-/**
- * The Unified Type name of bookmark items.
- * This is used to verify the dropped items to the column.
- * See the onDrop() code below!
- */
-export const meowBookmarkItemUnifiedType = 'ApplicationDefined.meowBookmarkItem.flag';
 
 @ComponentV2
 struct BookmarksColumn {
@@ -32,7 +26,6 @@ struct BookmarksColumn {
   @Local myApp: meowAppHost = getCreateMyApp(); // For event receiving.
   // Params
   @Param @Require folder: meowBookmarkItem;
-  @Param @Require level: number;
   @Param @Require canCloseThis: boolean;
   @Param @Require selectedItem: meowBookmarkItem;
   @Param @Require columnWidth: number;
@@ -53,8 +46,10 @@ struct BookmarksColumn {
   @Event requestCardClose: () => void; // This card is closed
   @Event requestVisit: (url: string) => void;
   @Event onSelect: (item: meowBookmarkItem) => void; // Called when this column folder is selected. For select mode only.
-  // Drag drop: the panel owns the viewport-wide drop target and routes drops to columns by pointer position.
-  @Event registerColumn: (level: number, drop: (records: unifiedDataChannel.UnifiedRecord[]) => boolean, scrollBottom: () => void) => void;
+  // Drag drop: the panel owns the viewport-wide drop target and routes drops by pointer position.
+  @Event registerColumn: (folder: meowBookmarkItem, scrollBottom: () => void) => void;
+  @Event unregisterColumn: (folder: meowBookmarkItem) => void;
+  @Event onFieldDrop: () => void; // A drop landed on one of this column's edit inputs.
 
   build() {
     Column({ space: standardSpacing }) {
@@ -99,21 +94,34 @@ struct BookmarksColumn {
   }
 
   aboutToAppear(): void {
-    // The panel routes drops to the column instance registered for each level.
-    this.registerColumn(this.level, (records: unifiedDataChannel.UnifiedRecord[]): boolean => this.receiveDrop(records), (): void => {
+    // Register the scroll-to-bottom callback for this folder. Drop handling is
+    // owned by the panel and addressed directly by folder, so it never uses a
+    // stale column callback.
+    this.registerColumn(this.folder, (): void => {
       this.listScroller.scrollEdge(Edge.Bottom);
     });
   }
 
   aboutToDisappear(): void {
+    this.unregisterColumn(this.folder);
     // A column can be removed while it is the current drag target (e.g. a
     // bookmark refresh closes the open folder). The host checks folder identity.
     this.myUi.dragAreaLeave(this.dragArea, this.folder);
   }
 
   @Monitor('folder')
-  refreshRoot() {
+  refreshFolder() {
     this.refreshFlag = !this.refreshFlag;
+    // A column reused for another folder must not carry the previous folder's
+    // transient UI state into it.
+    this.inMore = false;
+    this.inDragMode = true;
+    this.expandedItems.clear();
+    // Repeat may reuse a column node for a new folder without re-running
+    // aboutToAppear; keep the scroll callback registered for the new folder.
+    this.registerColumn(this.folder, (): void => {
+      this.listScroller.scrollEdge(Edge.Bottom);
+    });
   }
 
   @Monitor('myApp.crossAppMessageTunnel')
@@ -149,6 +157,19 @@ struct BookmarksColumn {
               item: this.getLabelLinkItem(item.item),
               index: item.index,
               isSelected: this.selectedItem == item.item,
+              onFieldDrop: () => {
+                this.onFieldDrop();
+              },
+              onFieldDragEnter: () => {
+                if (this.inSidebar) {
+                  this.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+                }
+              },
+              onFieldDragLeave: () => {
+                if (this.inSidebar) {
+                  this.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+                }
+              },
               clickAction: () => {
                 // If is dragging a folder, and the user tries to open the folder that is exactly being dragged, we reject this opening!
                 if (this.myApp.dataTunnelForBookmarks?.item == item.item) {
@@ -389,80 +410,6 @@ struct BookmarksColumn {
 
     // Set!
     event.setData(unifiedData);
-  }
-
-  /**
-   * Things to do after receiving a unified drop event on this column.
-   * @param records The unifiedRecords.
-   * @returns True if succeeded, false if failed.
-   * @author DeepSeek Harness (4.1 Flash 1214) @ Dec 19 2026 (reject stale source index)
-   */
-  receiveDrop(records: unifiedDataChannel.UnifiedRecord[]) {
-    console.log(' ');
-    meow(`onDrop: [${records.length}]`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.WARN);
-
-    // GOAL: verify that this is a drop of meowBookmarkItemUnifiedType.
-    // So as long as we find one meowBookmarkItemUnifiedType, this drop is from bookmark folder to bookmark folder.
-    // If not, we just pick the addable ones (hyperlinks)
-    let legalMeowBookmarkItemUnifiedType = false;
-    const usableBookmarks: meowBookmarkItem[] = [];
-    for (let i = 0; i < records.length; i++) {
-      // Ignore unknown type.
-      const type = records[i].getTypes().join('.');
-      if (type == meowBookmarkItemUnifiedType) {
-        legalMeowBookmarkItemUnifiedType = true;
-        meow(`[${i}] Record type: ${type}. Meowy meowBookmarkItemUnifiedType!`, `BookmarksColumn][onDrop][${this.folder.title}`);
-      } else if (type == uniformTypeDescriptor.UniformDataType.HYPERLINK) {
-        meow(`[${i}] Record type: ${type}. Meowy hyperlink!`, `BookmarksColumn][onDrop][${this.folder.title}`);
-        const thisRecord = records[i] as unifiedDataChannel.Hyperlink;
-        usableBookmarks.push(new meowBookmarkItem(false, thisRecord.description || 'Meow', thisRecord.url));
-      } else {
-        meow(`[${i}] Rejected. Unknown record type: ${type}. Accepts only [${meowBookmarkItemUnifiedType}] or [${uniformTypeDescriptor.UniformDataType.HYPERLINK}]!`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
-      }
-    }
-
-    // ILLEGAL: PUSH USABLE BOOKMARKS (GAINDED FROM HYPERLINKS)
-
-    if (!legalMeowBookmarkItemUnifiedType) {
-      // Push the usable links to the folder.
-      try {
-        if (usableBookmarks.length > 0) {
-          this.folder.children.push(...usableBookmarks);
-          this.requestSaveAndBroadcastSync();
-        } else {
-          meow(`No usable bookmarks discovered. No actions taken.`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.WARN);
-        }
-      } catch (e) {
-        meow(`Error adding bookmarks: ${e}`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
-      }
-      return true;
-    }
-
-    // NOW THIS IS A LEGAL DROP FROM FOLDER TO FOLDER!
-
-    // Grab info from AppStatuses
-    const pack = getCreateMyApp().dataTunnelForBookmarks;
-    if (pack == undefined) {
-      meow(`getMyApp().dataTunnelForBookmarks is undefined. Rejected!`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
-      return false;
-    }
-
-    // Data operations.
-    try {
-      const sourceIndex = pack.parent.children.indexOf(pack.item);
-      if (sourceIndex === -1) {
-        meow(`Dragged item [${pack.item.title}] is no longer in its source folder. Rejected.`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.WARN);
-        return false;
-      }
-      this.folder.children.push(pack.item); // Push into new folder.
-      pack.parent.children.splice(sourceIndex, 1); // Remove original! — Delete the item.
-    } catch (e) {
-      meow(`Error adding item: ${e}`, `BookmarksColumn][onDrop][${this.folder.title}`, meowLevel.ERROR);
-      return false;
-    }
-    this.requestSaveAndBroadcastSync(); // Save bookmarks
-
-    return true;
   }
 
   /**

@@ -49,6 +49,12 @@ struct MeowSidebar {
               needPadding: false,
               onDropMe: () => {
                 this.handleSideAreaDrop();
+              },
+              onDragEnterMe: () => {
+                this.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+              },
+              onDragLeaveMe: () => {
+                this.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_INSIDE);
               }
             });
           } else if (this.myUi.sidebarPage == UnifiedButtonsType.HISTORIES) {
@@ -61,13 +67,19 @@ struct MeowSidebar {
                 },
                 onDropMe: () => {
                   this.handleSideAreaDrop();
+                },
+                onDragEnterMe: () => {
+                  this.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+                },
+                onDragLeaveMe: () => {
+                  this.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_INSIDE);
                 }
               });
             }
           } else if (this.myUi.sidebarPage == UnifiedButtonsType.BOOKMARKS) {
             // Bookmarks
             MeowBookmarksPanel({
-              myUi: this.myUi, needPadding: false, panelWidth: this.sidebarWidth, columnWidth: this.sidebarWidth, maxColumn: 1,
+              myUi: this.myUi, needPadding: false, panelWidth: this.sidebarWidth,
               inSidebar: true,
               requestVisit: (url) => {
                 this.genericRequestVisit(url);
@@ -78,6 +90,7 @@ struct MeowSidebar {
           // Custom Web
           MooSoloWeb({
             myUi: this.myUi,
+            inSideArea: true,
             controllerMeow: this.controllerMeow,
             url: this.myUi.sidebarPage,
             autoLoadUrlOnControllerAttached: !sidebarContentIconSet.has(this.myUi.sidebarPage),
@@ -343,6 +356,15 @@ struct MeowSidebar {
           });
         }
         getMySettings().requestSaveToDisk();
+      },
+      onDropMe: () => {
+        this.handleSideAreaDrop();
+      },
+      onDragEnterMe: () => {
+        this.myUi.dragAreaEnter(meowDragArea.PLAIN_SIDEAREA_INSIDE);
+      },
+      onDragLeaveMe: () => {
+        this.myUi.dragAreaLeave(meowDragArea.PLAIN_SIDEAREA_INSIDE);
       },
     })
       .padding({ left: standardSpacing * 0.5 });

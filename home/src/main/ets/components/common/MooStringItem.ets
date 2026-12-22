@@ -34,6 +34,9 @@ struct MooStringItem {
   @Event onDelete: (index: number) => void;
   @Event onEditExpand: (index: number) => void;
   @Event onEditShrink: (index: number) => void;
+  @Event onFieldDrop: () => void; // A drop landed on an edit input.
+  @Event onFieldDragEnter: () => void; // The drag entered an edit input (used by side-area bookmark columns).
+  @Event onFieldDragLeave: () => void;
   // UI
   @Local displayLabel: string = this.item[0];
   @Local isEditing: boolean = false;
@@ -81,6 +84,15 @@ struct MooStringItem {
             },
             onSubmit: () => {
               this.save();
+            },
+            onDropMe: () => {
+              this.onFieldDrop();
+            },
+            onDragEnterMe: () => {
+              this.onFieldDragEnter();
+            },
+            onDragLeaveMe: () => {
+              this.onFieldDragLeave();
             }
           });
         }
@@ -93,6 +105,15 @@ struct MooStringItem {
             },
             onSubmit: () => {
               this.save();
+            },
+            onDropMe: () => {
+              this.onFieldDrop();
+            },
+            onDragEnterMe: () => {
+              this.onFieldDragEnter();
+            },
+            onDragLeaveMe: () => {
+              this.onFieldDragLeave();
             }
           });
         }

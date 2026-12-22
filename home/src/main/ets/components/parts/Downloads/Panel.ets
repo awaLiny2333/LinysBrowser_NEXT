@@ -26,6 +26,8 @@ export struct DownloadsPanel {
   editingCustomDlUrl: string = '';
   // Events
   @Event onDropMe: () => void;
+  @Event onDragEnterMe: () => void; // Extra hook for the sidebar's custom download input.
+  @Event onDragLeaveMe: () => void;
 
   build() {
     Column({ space: standardSpacing }) {
@@ -178,6 +180,12 @@ export struct DownloadsPanel {
           },
           onDropMe: () => {
             this.onDropMe();
+          },
+          onDragEnterMe: () => {
+            this.onDragEnterMe();
+          },
+          onDragLeaveMe: () => {
+            this.onDragLeaveMe();
           }
         });
         MooCapsuleButton({
