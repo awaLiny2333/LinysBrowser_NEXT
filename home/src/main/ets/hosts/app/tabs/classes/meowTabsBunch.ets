@@ -1,6 +1,5 @@
 import lazy { unifiedDataChannel } from "@kit.ArkData";
 import lazy { fastbuffer } from "@kit.ArkTS";
-import lazy { AppStorageV2 } from "@kit.ArkUI";
 import lazy { webview } from "@kit.ArkWeb";
 import lazy { meow, meowLevel } from "../../../../catstypicalframework/utils/catsLogger";
 import lazy { listFilesUnderDir, readArrayBuffer, saveHybridSafe } from "../../../../catstypicalframework/utils/storage";
@@ -8,9 +7,8 @@ import lazy { domainOf } from "../../../../catstypicalframework/utils/url";
 import lazy { archiveWeb, printWeb } from "../../../../catstypicalframework/utils/web";
 import { maximumWebScaleLevel, minimumWebScaleLevel } from "../../../../components/constants";
 import lazy { defaultAnimation } from "../../../../components/settings";
-import { meowUiHost } from "../../../system/windows/classes/meowUiHost";
+import { endDragUiInAllWindows, meowUiHost } from "../../../system/windows/classes/meowUiHost";
 import lazy { getCreateMyApp } from "../../../system/windows/scripts/helpers";
-import lazy { getAllWindowIds } from "../../../system/windows/scripts/multiwindows";
 import { applyAdBlockerExceptions } from "../scripts/adBlocker";
 import { applyThirdPartyCookies } from "../scripts/cookies";
 import lazy { applyUserAgentFromSettings } from "../scripts/userAgents";
@@ -257,9 +255,7 @@ export class meowTabsBunch {
     tabInfo.wsBackupReqTmId = undefined;
 
     // UI
-    animateToImmediately(defaultAnimation(), () => {
-      this.myUi.dropHover = false;
-    });
+    this.myUi.clearDragUi('tab-received');
   }
 
   /**
@@ -270,13 +266,8 @@ export class meowTabsBunch {
     // Clear tunnel.
     getCreateMyApp().dataTunnelForTabs = undefined;
     meow(`getCreateMyApp().dataTunnelForTabs = undefined`, 'meowTabsBunch][sendFinish', meowLevel.WARN);
-    // Clear hover state of all app windows.
-    for (const wId of getAllWindowIds()) {
-      const thatUi = AppStorageV2.connect(meowUiHost, `meowUiHost_${wId}`);
-      if (thatUi) {
-        thatUi.dropHover = false;
-      }
-    }
+    // Clear drag UI state of all app windows.
+    endDragUiInAllWindows('tab-drag-end');
     // If I sent the tab currently viewing, then switch to another tab.
     if (this.currentTab == undefined) {
       if (this.tabs.length == 0) {

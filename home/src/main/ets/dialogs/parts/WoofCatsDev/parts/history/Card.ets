@@ -6,6 +6,7 @@ import { UniContentCard } from '../../../../../components/common/UniContentCard'
 import { SimpleHistoryShowcase } from './SimpleHistoryShowcase';
 import { AppStorageV2 } from '@kit.ArkUI';
 import { meowFlexOptions } from '../../../../../components/constants';
+import lazy { endDragUiInAllWindows } from '../../../../../hosts/system/windows/classes/meowUiHost';
 
 /**
  * History data and operations.
@@ -33,10 +34,28 @@ struct HistoryDevCard {
       TextInput({ placeholder: 'Title', text: this.myTitle })
         .onChange((c) => {
           this.myTitle = c;
+        })
+        .onDragEnter(() => {
+          endDragUiInAllWindows('dev-input-enter');
+        })
+        .onDragLeave(() => {
+          endDragUiInAllWindows('dev-input-leave');
+        })
+        .onDrop(() => {
+          endDragUiInAllWindows('dev-input-drop');
         });
       TextInput({ placeholder: 'Url', text: this.myUrl })
         .onChange((c) => {
           this.myUrl = c;
+        })
+        .onDragEnter(() => {
+          endDragUiInAllWindows('dev-input-enter');
+        })
+        .onDragLeave(() => {
+          endDragUiInAllWindows('dev-input-leave');
+        })
+        .onDrop(() => {
+          endDragUiInAllWindows('dev-input-drop');
         });
 
       Row({ space: 8 }) {
@@ -44,7 +63,16 @@ struct HistoryDevCard {
           .onChange((c) => {
             this.myTime = Number(c);
           })
-          .layoutWeight(1);
+          .layoutWeight(1)
+          .onDragEnter(() => {
+            endDragUiInAllWindows('dev-input-enter');
+          })
+          .onDragLeave(() => {
+            endDragUiInAllWindows('dev-input-leave');
+          })
+          .onDrop(() => {
+            endDragUiInAllWindows('dev-input-drop');
+          });
         SymbolGlyph($r('sys.symbol.arrow_clockwise'))
           .onClick(() => {
             this.myTime = Date.now();

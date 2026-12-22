@@ -5,6 +5,7 @@ import { meowHistoryChunk } from '../../../../../hosts/userdata/history/classes/
 import { meowHistoryEntry } from '../../../../../hosts/userdata/history/classes/meowHistoryEntry';
 import { UniContentCard } from '../../../../../components/common/UniContentCard';
 import { meowFlexOptions } from '../../../../../components/constants';
+import lazy { endDragUiInAllWindows } from '../../../../../hosts/system/windows/classes/meowUiHost';
 
 /**
  * A simple history showcase component. Includes history entries of all different months and a request field to search for history.
@@ -105,6 +106,15 @@ struct SimpleHistoryShowcase {
         })
         .onSubmit(async () => {
           await this.request();
+        })
+        .onDragEnter(() => {
+          endDragUiInAllWindows('dev-input-enter');
+        })
+        .onDragLeave(() => {
+          endDragUiInAllWindows('dev-input-leave');
+        })
+        .onDrop(() => {
+          endDragUiInAllWindows('dev-input-drop');
         });
       Text(`[Result] of ${this.requestKey} (${this.requestResult.length}) (${this.requestTime} ms):${'\n\n'}${this.requestResult.join(',\n\n')}`);
     };

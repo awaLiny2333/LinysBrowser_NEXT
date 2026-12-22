@@ -4,6 +4,7 @@ import { meowBookmarkItem } from '../../../../../hosts/userdata/bookmarks/classe
 import { meowFlexOptions } from '../../../../../components/constants';
 import { SymbolButton } from '../common/SymbolButton';
 import { UniContentCard } from '../../../../../components/common/UniContentCard';
+import lazy { endDragUiInAllWindows } from '../../../../../hosts/system/windows/classes/meowUiHost';
 
 @ComponentV2
 export struct SimpleBookmarksShowcase {
@@ -172,6 +173,15 @@ struct BookmarksItem {
               this.label = this.item.title;
               this.saveAction();
             })
+            .onDragEnter(() => {
+              endDragUiInAllWindows('dev-input-enter');
+            })
+            .onDragLeave(() => {
+              endDragUiInAllWindows('dev-input-leave');
+            })
+            .onDrop(() => {
+              endDragUiInAllWindows('dev-input-drop');
+            })
             .width('auto');
         };
         if (!this.item.isFolder) {
@@ -184,6 +194,15 @@ struct BookmarksItem {
               .onSubmit(() => {
                 this.item.url = this.urlEditing;
                 this.saveAction();
+              })
+              .onDragEnter(() => {
+                endDragUiInAllWindows('dev-input-enter');
+              })
+              .onDragLeave(() => {
+                endDragUiInAllWindows('dev-input-leave');
+              })
+              .onDrop(() => {
+                endDragUiInAllWindows('dev-input-drop');
               })
               .width('auto');
           };

@@ -4,7 +4,7 @@ import { defaultInnerRadius } from '../../../catstypicalframework/utils/ui';
 import { openDialogRequestType } from '../../../hosts/system/dialogs/classes/meowDialogManager';
 import { requestDialog } from '../../../hosts/system/dialogs/scripts/dialog';
 import { meowAppHost } from '../../../hosts/system/windows/classes/meowAppHost';
-import { meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
+import { endDragUiInAllWindows, meowUiHost } from '../../../hosts/system/windows/classes/meowUiHost';
 import { getCreateMyApp } from '../../../hosts/system/windows/scripts/helpers';
 import { globalMessage, meowAppMessageType } from '../../../hosts/system/windows/scripts/messaging';
 import { meowBookmarkItem } from '../../../hosts/userdata/bookmarks/classes/meowBookmarkItem';
@@ -40,7 +40,6 @@ struct BookmarksColumn {
   @Local inDragMode: boolean = true; // By default true, to allow dragging instead of rearranging. TODO: find an elegant way to have them coexist.
   @Local inMore: boolean = false; // By default false, to allow showing more options.
   @Local refreshFlag: boolean = false;
-  @Local somethingDraggingAboveMe: boolean = false;
   @Local expandedItems: Set<meowBookmarkItem> = new Set();
   listScroller: Scroller = new Scroller();
   // Requests
@@ -79,22 +78,29 @@ struct BookmarksColumn {
     .width(this.columnWidth)
     .animation(defaultAnimation())
     .onDragEnter(() => {
+      this.myUi.setBookmarkDragHover(this.folder);
       this.onDragEnterColumn();
-      animateToImmediately(defaultAnimation(), () => {
-        this.somethingDraggingAboveMe = true;
-      });
+      // A bookmark column consumes the drop: showing the scratchboard prompt
+      // here would mislead the user. Keep the side-area block, clear the prompt.
+      this.myUi.scheduleDropHover(false, 0);
+    })
+    .onDragMove(() => {
+      // Re-assert this column as the hover target (also after a watchdog expiry).
+      // Do not touch the side-area block here: this column may live in the
+      // bookmarks dialog, where forcing the underlying side area open would be wrong.
+      this.myUi.setBookmarkDragHover(this.folder);
+      this.myUi.scheduleDropHover(false, 0);
     })
     .onDragLeave(() => {
+      // Still inside the side area: keep the side-area block, clear only hover.
+      this.myUi.clearDragHover('bookmark-column-leave');
       this.onDragLeaveColumn();
-      animateToImmediately(defaultAnimation(), () => {
-        this.somethingDraggingAboveMe = false;
-      });
     })
     .onDrop((event: DragEvent) => {
+      // Clear drag UI before any business logic: this column may live in a dialog
+      // (onDropColumn is a no-op) and getData() may throw.
+      endDragUiInAllWindows('bookmark-column-drop');
       this.onDropColumn(); // Simply report to upper level panel. E.g. to notify an extention of the sidebar.
-      animateToImmediately(defaultAnimation(), () => {
-        this.somethingDraggingAboveMe = false;
-      });
 
       // Deal with the drops
       let records: unifiedDataChannel.UnifiedRecord[];
@@ -123,6 +129,22 @@ struct BookmarksColumn {
   getFolderChildren() {
     this.refreshFlag; // To refresh!
     return Array.from(this.folder.children);
+  }
+
+  /**
+   * Whether a drag is hovering this column. Centralized in meowUiHost so every
+   * drag-end path (drop / drag end / cancel / window close / watchdog) can clear it.
+   */
+  get somethingDraggingAboveMe() {
+    return this.myUi.bookmarkDragHover === this.folder;
+  }
+
+  aboutToDisappear(): void {
+    // A column can be removed while it is the current drag target (e.g. a
+    // bookmark refresh closes the open folder). Do not leave host hover set.
+    if (this.myUi.bookmarkDragHover === this.folder) {
+      this.myUi.clearDragHover('bookmark-column-disappear');
+    }
   }
 
   @Monitor('folder')
@@ -478,11 +500,12 @@ struct BookmarksColumn {
   }
 
   /**
-   * Called on the end of drag. Clears this.myApp.dataTunnelForBookmarks tunnel.
+   * Called on the end of drag. Clears drag UI in every window and this.myApp.dataTunnelForBookmarks tunnel.
    */
   endDrag() {
     meow(`onDragEnd! Clear this.myApp.dataTunnelForBookmarks!`, 'BookmarksColumn][onDragEnd', meowLevel.WARN);
     console.log(' ');
+    endDragUiInAllWindows('bookmark-drag-end');
     this.myApp.dataTunnelForBookmarks = undefined; // Clear!
   }
 }

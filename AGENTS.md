@@ -183,6 +183,17 @@ Index（唯一页面）
 - **单槽“最新值”**：不清理、不入队、无 ack/重放；同 tick 连发可能只看到末值；未挂载组件收不到历史消息。不要把可靠数据放消息里。
 - 常见监听：Index、BookmarksColumn、MeowShortcuts、History/Panel、MeowZones、Settings General、ColorDemoBlock、WoofHomepage、WoofKeyShortcuts。
 
+**拖拽 UI 状态与清理**
+
+- 每窗口的拖拽 UI 状态统一放在 `meowUiHost`：`dropHover`、`sideAreaShrinkBlock_drag`、`bookmarkDragHover`（当前 hover 的书签列），以及 `dropHoverFlipTimeoutId`、`sideAreaHoverTimeoutId`、`dragUiWatchdogTimeoutId`。不要在组件里另建并行的拖拽 hover 布尔状态，也不要自己用 `setTimeout` 管理拖拽 hover。
+- 只有 root、侧区、书签列可以维持“拖入猫抓板/书签”的 hover 提示。**位于侧区内的落点**（竖排标签、书签列、TextInput/TextArea、MooSoloWeb）在 enter/leave 用 `clearDragHover` / `clearDragHoverInAllWindows` 清理 hover 与书签 hover，但**保留 `sideAreaShrinkBlock_drag`**，避免拖拽还在侧区内时侧区折叠；**侧区外的普通落点**（横向标签栏、主 Web、Dev 原生输入框）用 `clearDragUi` / `endDragUiInAllWindows` 一并清掉侧区 block。竖排标签栏只保留侧区 block（不显示猫抓板提示）；书签列只显示书签列自身 hover，不显示猫抓板提示。侧区 block 由 side Row leave、root enter/move、侧区外目标 enter、drop/end、窗口关闭或 watchdog 清除。
+- **地址栏是特殊落点**：它不接受地址栏内容。拖拽进入地址栏 TextInput 时，`MeowAddressBar` 主动置 `dropHover=true`（释放侧区 block、清书签 hover），使地址栏隐藏并显示“拖入猫抓板”提示；隐藏后由 root 接管拖拽。若释放时地址栏仍是目标，`addressBarOnDrop` 会兜底把数据导入猫抓板并 `setResult(DRAG_SUCCESSFUL)`，因此地址栏既不会插入文本，也不会出现“松手无反应”。root 与地址栏共用 `hosts/app/scratchingboard/scripts/drop.ets` 的 `dropEventToScratchingBoard`。
+- **所有猫抓板落入统一入口**：root、侧区、地址栏都通过 `dropEventToScratchingBoard` 导入。该函数启动导入后会调用 `myUi.showScratchingBoardIfConfigured()`：若 settings[81] 侧栏按钮中包含 `UnifiedButtonsType.SCRATCHING_BOARD`，就把当前窗口 `sidebarPage` 切到猫抓板面板（沿用原侧区行为，不写 settings[83]；侧区未显示时仅更新页面状态，下次展开侧栏生效）。
+- 所有拖拽结束路径（drop、源 `onDragEnd`、取消、窗口关闭）最终都必须调用 `clearDragUi` 或 `endDragUiInAllWindows`。drop 处理器先清理再读数据/迁移，保证即使后续业务逻辑抛错也不会留下状态。
+- `meowUiHost` 提供 8 秒 watchdog 兜底：`armDragUiWatchdog()` 在状态置位时启动；root/侧区/书签列/竖排标签的 `onDragMove` 重新置位并续期（`scheduleDropHover` / `setSideAreaDragBlock` / `setBookmarkDragHover` / `clearDragHover` 后仍会保持 watchdog），TextInput/TextArea 等普通落点 enter 即清理、不续期；`clearDragUi` 会取消定时器并用 epoch 阻止迟到回调复活状态。watchdog 超时时若 `sideAreaShrinkBlock_drag` 原本激活，会同时把 `sideAreaShrinkExpect` 重置为 false（避免拖拽中折叠），否则不改侧区预期；`setSideAreaDragBlock` 不修改 `sideAreaShrinkExpect`。`clearDragUi` 在未显式重置、且原本处于侧区 block、自动收缩开启时会把 `sideAreaShrinkExpect` 恢复为 true（拖拽离开侧区后恢复自动收缩）；`onDropSideArea` 显式传 `true` 保持侧区展开。
+- 书签列悬停不再用组件本地 `somethingDraggingAboveMe`：统一读 `myUi.bookmarkDragHover === folder`；`BookmarksColumn` 的 `onDragEnter` 写入，`onDragLeave` / `onDrop` / 源 `endDrag` 清理。
+- `onDragLeave` 只在父子目标切换的部分场景默认触发（父 → 子不触发）；不要把它当作唯一清理入口。`onDrop`、源 `onDragEnd`、目标 `onDragEnter` 和对非目标区域的 enter 清理共同构成闭环。
+
 **设置的读写与生效**
 
 - 读取 `settingsData[N].value as T`；语义 getter 在 `components/settings.ets` 与各 host 的 `settings.ets`。
@@ -325,7 +336,7 @@ Index（唯一页面）
 - **书签**：`@Sendable meowBookmarkItem` 非响应式；替换 root/refreshFlag/全局广播刷新；HTML 解析与导出在 TaskPool；500ms 防抖保存；支持导入/导出 HTML。
 - **历史**：UTC 月分块 3 行/条；token→timestamp 索引 + Float64；查询按最近 5 chunk 并发；空查询返整块逆序；TaskPool 建索引；无容量上限/无 incognito。索引文本由 `history/scripts/indexFormat.ets` 统一编解码（写入端每个三元组以换行终止；读取端兼容旧的无尾换行索引并校验完整性）；chunk 文件名由 `history/scripts/chunkNames.ets` 解析/生成，`init` 过滤非法文件并忽略不删，`initialized`/`busy` 在 `finally` 释放。
 - **下载**：`WebDownloadDelegate`；`onBeforeDownload` 一律 `DOWNLOAD_ASK`；确认后通过 `DocumentPickerMode.DOWNLOAD` 静默获取 `Download/包名/` 目录并 `item.start`（无用户选择/取消界面）；后台 `dataTransfer` 任务 + 实时通知；完成按 settings[73] 自动打开。列表只在内存，无恢复。
-- **猫抓板**：纯内存 `meowBoardHolder`；文本/超链接/图片；文本拆 URL；图片复制到 tempDir；重启丢失；`clearBoard` 只释放 PixelMap，不删临时文件。
+- **猫抓板**：纯内存 `meowBoardHolder`；文本/超链接/图片；文本拆 URL；图片复制到 tempDir；重启丢失；`clearBoard` 只释放 PixelMap，不删临时文件。所有拖入（root/侧区/地址栏）经 `dropEventToScratchingBoard` 导入，并在侧栏按钮配置了猫抓板时自动把侧栏切到猫抓板面板。
 - **资源/备份**：背景图文件/图库选择；`exportSettings` 单 JSON；`exportEverything` 压缩整个 `filesDir`，`importEverything` 只覆盖预置的关键文件与目录；UI 提示可能需重启，代码不重载运行期 host。
 - **快捷键**：settings[29]，`CTRL SHIFT A` 形式；未知 modifier 忽略；`fromArray([])` 解绑；导入不重载内存绑定。
 
@@ -428,6 +439,8 @@ meowTabInfo Web 回调
 **新增 Web 弹窗**：① `openDialogRequestType` 加类型 → ② `meowWebDialogRequest` 若需要输入状态则加 `@Trace` 字段 → ③ `meowTabInfo` Web 回调调 `myWebDialog.requestOpen(..., this, origin, domain)`（origin 用事件自带值或 `originOf(url)`，domain 用 `domainOf(origin)`）→ ④ 新建无 `CustomDialogController` 的 `WoofXxxCard`（用 `WoofWebCardFrame`，并传入 `request.origin` / `request.domain` 供信息按钮显示），确认后调用原 ArkWeb 事件回调并用 `request.removeFromQueue()`；X/Cancel 走 `request.dismissFromUser()` → ⑤ `MeowWebDialogLayer` 加 lazy 分支，`meowWebDialogManager.cancel`（tab 睡眠、tab 关闭、窗口关闭）和 `dismissFromUser`（用户关闭卡片）加取消逻辑；`PROTECTED_RESOURCES` 用 `WoofProtectedResourcesCard` 和 `meowTabInfo.completeProtectedResourceRequest`，定位和录屏由各自卡片完成回调；Protected Resources 分类在入队前用 `classifyProtectedResources` 完成并写入 request，关闭时用 `getAllowedProtectedResourcesFor` 重判剩余项；Web Permissions 状态/持久化按请求 `origin`/`domain` 处理，仅 domain 非空且等于当前 tab 时更新内存 session；空 domain 不更新 session、不持久化，只回答本次回调 → ⑥ 检查 tab 生命周期、返回键、`WoofWebCardFrame` 标题栏 ×；跨域导航不自动取消旧卡片，自动策略路径的异常由各自方法内部兜底回调；确认类回调抛异常时只移除卡片，不补第二个回调。
 
 **新增按钮**：① `UnifiedButtonsType` → ② `unifiedButtonIconMatches` → ③ `MeowButton.myClickAction`（必要时 showMe/myEnabled/myOnHold/myIcon）→ ④ `defaultSettingsValues.ets` 槽位 → ⑤ 侧栏看 `sidebarContentIconArray`/`MeowSidebar` → ⑥ 保留 `SETTINGS`。
+
+**新增拖拽落点**：① 决定它是“保留 hover 的区域”（仅 root/侧区/书签列）还是“普通落点”，以及是否位于侧区内；② 普通落点在 `onDragEnter` / `onDragLeave` / `onDrop` 清理：侧区外目标用 `clearDragUi` / `endDragUiInAllWindows`，侧区内目标（如 TextInput、MooSoloWeb）在 enter/leave 用 `clearDragHover`（保留 side block）、drop 用 `endDragUiInAllWindows` 并由侧栏回调重置侧区预期；③ 保留 hover 的区域需在 `onDragMove` 重新置位（`scheduleDropHover` / `setSideAreaDragBlock` / `setBookmarkDragHover`），并在 drop/leave 清理；④ 源端 `onDragStart` 若设置侧区 block 或 hover，必须确保 `onDragEnd` 调 `endDragUiInAllWindows`；⑤ 不要新增第二个拖拽 UI 状态源；⑥ 用真机验证嵌套 TextInput、Web、标签栏、地址栏、弹窗和取消路径。
 
 **新增 Host**：先复用现有；共享 host 在首窗口 `earlyOnCreate` 初始化，不清理；每窗口在 `earlyOnCreate` 或 `onLoadContent` 创建，键 `meowXxx_${windowId}`，在 `meowUiHost.reportWindowClose()` remove；`@ObservedV2`+`@Trace`；更新 flows 头注释与本文件。`meowLayout`/`meowTabsBunch` 是 onLoadContent 特例。
 

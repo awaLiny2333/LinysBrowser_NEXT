@@ -11,7 +11,7 @@ import lazy { updateNavigationIndicator } from "../../../../catstypicalframework
 import { getKeywordEntries, UnifiedDestinationResult, UnifiedDestinationResultType, unifyDestination } from "../../../../catstypicalframework/utils/url";
 import { meowThemeColorType, UnifiedButtonsType } from "../../../../components/constants";
 import { addressBarId } from "../../../../components/parts/Homepage/addressBar/MeowAddressBar";
-import { defaultAnimation, getColor, isTabsStyleVertical, maxSuggestionsBookmark, maxSuggestionsHistory, showWindowTitle, sideAreaShrinkAuto, useEffects, webBackBack, webBackEsc, windowTitleOnAddressBar } from "../../../../components/settings";
+import { defaultAnimation, getColor, isTabsStyleVertical, maxSuggestionsBookmark, maxSuggestionsHistory, showWindowTitle, sideAreaShrinkAuto, sidebarButtons, useEffects, webBackBack, webBackEsc, windowTitleOnAddressBar } from "../../../../components/settings";
 import { meowTabsBunch } from "../../../app/tabs/classes/meowTabsBunch";
 import lazy { concatSearchWithEngine } from "../../../app/tabs/scripts/searchEngines";
 import { startUpOptionFromSettings, userHomeUrl, userNewTabUrl } from "../../../app/tabs/settings";
@@ -24,6 +24,9 @@ import lazy { meowWebDialogManager } from "../../dialogs/classes/meowWebDialogMa
 import lazy { AddressBarStatuses } from "../scripts/addressBarStatuses";
 import lazy { getCreateMyApp } from "../scripts/helpers";
 import lazy { meowAppMessage } from "./meowAppMessage";
+
+/** A missed drag-end callback must not leave the drag UI stuck forever. */
+const dragUiWatchdogMs = 8000;
 
 /**
  * The statuses that are limited to the current window only.
@@ -48,6 +51,10 @@ export class meowUiHost {
   @Trace showMore: boolean = false;
   @Trace dropHover: boolean = false;
   dropHoverFlipTimeoutId: number | undefined = undefined;
+  /** Bookmark folder currently hovered by a drag. Centralized so every drag-end path can clear it. */
+  @Trace bookmarkDragHover: meowBookmarkItem | undefined = undefined;
+  dragUiWatchdogTimeoutId: number | undefined = undefined;
+  private dragUiEpoch: number = 0;
   @Trace showAddressBarOverlay: boolean = false;
   addressBarOverlayReShowTimeoutId: number | undefined = undefined;
   @Trace tabsSelectingSleep: boolean = false; // Whether is selecting tabs to be put into sleep.
@@ -59,6 +66,7 @@ export class meowUiHost {
   @Trace sideAreaShrinkBlock_menu: boolean = false; // When this is true, the side area should NOT auto shrink. This is currently only used by the sidebar button editor.
   @Trace sideAreaShrinkBlock_drag: boolean = false;
   @Trace sideAreaShrinkExpect: boolean = false;
+  sideAreaHoverTimeoutId: number | undefined = undefined;
   // Search & Address bar
   @Trace addressBarContentMajor: string = ''; // The contents in the address bar.
   @Trace addressBarContentCurrentField: string = ''; // The currently focused field / TextInput content. Majorly used for suggesting things.
@@ -164,6 +172,190 @@ export class meowUiHost {
    */
   get sideAreaShrunkBlocked() {
     return this.sideAreaShrinkBlock_menu || this.sideAreaShrinkBlock_drag;
+  }
+
+  /**
+   * Switches this window's sidebar to the scratching board when the scratch
+   * board is one of the configured sidebar buttons. Called whenever something
+   * is dropped into the scratching board.
+   */
+  showScratchingBoardIfConfigured() {
+    for (const button of sidebarButtons()) {
+      if (button[1] == UnifiedButtonsType.SCRATCHING_BOARD) {
+        if (this.sidebarPage !== UnifiedButtonsType.SCRATCHING_BOARD) {
+          animateToImmediately(defaultAnimation(), () => {
+            this.sidebarPage = UnifiedButtonsType.SCRATCHING_BOARD;
+          });
+        }
+        return;
+      }
+    }
+  }
+
+  // Drag UI state
+
+  /**
+   * Whether any drag-only UI state is currently active in this window.
+   */
+  get hasDragUiState() {
+    return this.dropHover || this.sideAreaShrinkBlock_drag || this.bookmarkDragHover !== undefined;
+  }
+
+  /**
+   * Schedules dropHover after a short debounce. The epoch guard makes sure a
+   * timer that was scheduled before clearDragUi() cannot resurrect the state.
+   */
+  scheduleDropHover(show: boolean, delayMs: number = 10) {
+    clearTimeout(this.dropHoverFlipTimeoutId);
+    this.dropHoverFlipTimeoutId = undefined;
+    if (delayMs <= 0) {
+      this.applyDropHover(show);
+      return;
+    }
+    const epoch = this.dragUiEpoch;
+    this.dropHoverFlipTimeoutId = setTimeout(() => {
+      this.dropHoverFlipTimeoutId = undefined;
+      if (epoch !== this.dragUiEpoch) {
+        return;
+      }
+      this.applyDropHover(show);
+    }, delayMs);
+  }
+
+  private applyDropHover(show: boolean) {
+    if (this.dropHover !== show) {
+      animateToImmediately(defaultAnimation(), () => {
+        this.dropHover = show;
+      });
+    }
+    if (show) {
+      this.armDragUiWatchdog();
+    } else if (!this.hasDragUiState) {
+      this.disarmDragUiWatchdog();
+    }
+  }
+
+  /**
+   * Blocks side-area auto shrink while something is dragged over/from the side area.
+   * Passing false never clears dropHover or bookmark hover; those have their own paths.
+   */
+  setSideAreaDragBlock(blocked: boolean) {
+    if (this.sideAreaShrinkBlock_drag !== blocked) {
+      animateToImmediately(defaultAnimation(), () => {
+        this.sideAreaShrinkBlock_drag = blocked;
+      });
+    }
+    if (blocked) {
+      // The pointer is inside the side area; an auto-shrink scheduled by a
+      // preceding hover exit must not fire while the drag is still over it.
+      clearTimeout(this.sideAreaHoverTimeoutId);
+      this.sideAreaHoverTimeoutId = undefined;
+      this.armDragUiWatchdog();
+    } else if (!this.hasDragUiState) {
+      this.disarmDragUiWatchdog();
+    }
+  }
+
+  /**
+   * Marks the bookmark folder currently under a drag. Null clears.
+   */
+  setBookmarkDragHover(folder: meowBookmarkItem | undefined) {
+    if (this.bookmarkDragHover !== folder) {
+      animateToImmediately(defaultAnimation(), () => {
+        this.bookmarkDragHover = folder;
+      });
+    }
+    if (folder !== undefined) {
+      this.armDragUiWatchdog();
+    } else if (!this.hasDragUiState) {
+      this.disarmDragUiWatchdog();
+    }
+  }
+
+  /**
+   * Failsafe for missed onDragLeave / onDrop / onDragEnd callbacks. Every move
+   * over a valid drop area refreshes this timer; if the drag silently vanished,
+   * the stale UI state is cleared instead of sticking forever.
+   */
+  armDragUiWatchdog() {
+    if (!this.hasDragUiState) {
+      return;
+    }
+    clearTimeout(this.dragUiWatchdogTimeoutId);
+    const epoch = this.dragUiEpoch;
+    this.dragUiWatchdogTimeoutId = setTimeout(() => {
+      this.dragUiWatchdogTimeoutId = undefined;
+      if (epoch !== this.dragUiEpoch || !this.hasDragUiState) {
+        return;
+      }
+      meow(`Drag UI watchdog expired; clearing stale drag state.`, `meowUiHost][${this.windowId}][dragUiWatchdog]`, meowLevel.WARN);
+      // If the side-area block was active, keep the side area expanded rather
+      // than collapsing it under a drag that may still be in progress. A
+      // root-only hover timeout must not touch side-area shrink state.
+      this.clearDragUi('watchdog', this.sideAreaShrinkBlock_drag);
+    }, dragUiWatchdogMs);
+  }
+
+  private disarmDragUiWatchdog() {
+    clearTimeout(this.dragUiWatchdogTimeoutId);
+    this.dragUiWatchdogTimeoutId = undefined;
+  }
+
+  /**
+   * Idempotently clears every drag-only UI state in this window.
+   *
+   * MUST be called on drop, drag end, cancellation, and window teardown.
+   * All timers owned by the drag UI are cancelled, and the epoch prevents late
+   * callbacks from setting the state again.
+   */
+  clearDragUi(reason: string, resetSideAreaShrinkExpect: boolean = false) {
+    const hadDragUiState = this.hasDragUiState || this.dropHoverFlipTimeoutId !== undefined;
+    const wasSideBlocked = this.sideAreaShrinkBlock_drag;
+    this.dragUiEpoch++;
+    clearTimeout(this.dropHoverFlipTimeoutId);
+    this.dropHoverFlipTimeoutId = undefined;
+    this.disarmDragUiWatchdog();
+    const nextSideAreaShrinkExpect = resetSideAreaShrinkExpect
+      ? false
+      : (wasSideBlocked && sideAreaShrinkAuto() && !this.sideAreaShrinkBlock_menu ? true : this.sideAreaShrinkExpect);
+    animateToImmediately(defaultAnimation(), () => {
+      this.dropHover = false;
+      this.sideAreaShrinkBlock_drag = false;
+      this.bookmarkDragHover = undefined;
+      this.sideAreaShrinkExpect = nextSideAreaShrinkExpect;
+    });
+    if (resetSideAreaShrinkExpect) {
+      clearTimeout(this.sideAreaHoverTimeoutId);
+      this.sideAreaHoverTimeoutId = undefined;
+    }
+    if (hadDragUiState) {
+      meow(`Cleared drag UI state (${reason}).`, `meowUiHost][${this.windowId}][dragUi]`, meowLevel.INFO);
+    }
+  }
+
+  /**
+   * Clears only drop-hover and bookmark-column hover. The side-area
+   * block/auto-shrink state is preserved: a TextInput or MooSoloWeb nested in
+   * the side area must not make the side area collapse while the drag is still
+   * inside it. Targets outside the side area clear the block via clearDragUi.
+   */
+  clearDragHover(reason: string) {
+    const hadDragHover = this.dropHover || this.bookmarkDragHover !== undefined || this.dropHoverFlipTimeoutId !== undefined;
+    this.dragUiEpoch++;
+    clearTimeout(this.dropHoverFlipTimeoutId);
+    this.dropHoverFlipTimeoutId = undefined;
+    animateToImmediately(defaultAnimation(), () => {
+      this.dropHover = false;
+      this.bookmarkDragHover = undefined;
+    });
+    if (this.hasDragUiState) {
+      this.armDragUiWatchdog();
+    } else {
+      this.disarmDragUiWatchdog();
+    }
+    if (hadDragHover) {
+      meow(`Cleared drag hover (${reason}).`, `meowUiHost][${this.windowId}][dragUi]`, meowLevel.INFO);
+    }
   }
 
   // Methods
@@ -302,6 +494,11 @@ export class meowUiHost {
     const isLastWindow = getCreateMyApp().windowIds.length == 0;
     const nextTimeNeed = startUpOptionFromSettings() == 'continue';
 
+    // Drop all drag-only UI state and timers before this window disappears.
+    this.clearDragUi('window-close');
+    clearTimeout(this.sideAreaHoverTimeoutId);
+    this.sideAreaHoverTimeoutId = undefined;
+
     // Web dialogs that have not been handled must call their ArkWeb callbacks before the Web nodes are destroyed.
     this.myWebDialog.cancelAll();
 
@@ -326,6 +523,8 @@ export class meowUiHost {
 
     // Clear timeouts
     clearTimeout(this.dropHoverFlipTimeoutId);
+    clearTimeout(this.dragUiWatchdogTimeoutId);
+    clearTimeout(this.sideAreaHoverTimeoutId);
     clearTimeout(this.addressBarOverlayReShowTimeoutId);
     clearTimeout(this.addressBarBlurTimeoutId);
     clearTimeout(this.suggestionsRefreshTimeoutId);
@@ -763,6 +962,33 @@ export enum meowUiFullscreenStatus {
   NONE,
   FULLSCREEN_WINDOWED,
   FULLSCREEN_FULL
+}
+
+/**
+ * Clears drag-only UI state in every window. A completed drop or a source-side
+ * drag end is global: no window should keep its hover / side-area block.
+ * Safe to call from components that don't hold a meowUiHost reference.
+ */
+export function endDragUiInAllWindows(reason: string) {
+  for (const wId of getCreateMyApp().windowIds) {
+    const thatUi = AppStorageV2.connect(meowUiHost, `meowUiHost_${wId}`);
+    if (thatUi) {
+      thatUi.clearDragUi(reason);
+    }
+  }
+}
+
+/**
+ * Clears hover/bookmark hover in every window while preserving side-area drag
+ * blocks. Used by targets that may be nested inside the side area.
+ */
+export function clearDragHoverInAllWindows(reason: string) {
+  for (const wId of getCreateMyApp().windowIds) {
+    const thatUi = AppStorageV2.connect(meowUiHost, `meowUiHost_${wId}`);
+    if (thatUi) {
+      thatUi.clearDragHover(reason);
+    }
+  }
 }
 
 /**

@@ -5,6 +5,7 @@ import { UniContentCard } from '../../../../../components/common/UniContentCard'
 import { titleBarPositionBottom } from '../../../../../components/settings';
 import { SymbolButton } from '../common/SymbolButton';
 import { meowFlexOptions } from '../../../../../components/constants';
+import lazy { endDragUiInAllWindows } from '../../../../../hosts/system/windows/classes/meowUiHost';
 
 /**
  * Example on how to use the meowSettings system.
@@ -41,6 +42,15 @@ struct SimpleSettingsExamples {
             .width(200)
             .onChange((c) => {
               this.mySettings.setByIndex(26, c);
+            })
+            .onDragEnter(() => {
+              endDragUiInAllWindows('dev-input-enter');
+            })
+            .onDragLeave(() => {
+              endDragUiInAllWindows('dev-input-leave');
+            })
+            .onDrop(() => {
+              endDragUiInAllWindows('dev-input-drop');
             });
         };
         Flex(meowFlexOptions) {
@@ -62,6 +72,15 @@ struct SimpleSettingsExamples {
             .width(200)
             .onChange((c) => {
               this.mySettings.setByIndex(39, Number(c));
+            })
+            .onDragEnter(() => {
+              endDragUiInAllWindows('dev-input-enter');
+            })
+            .onDragLeave(() => {
+              endDragUiInAllWindows('dev-input-leave');
+            })
+            .onDrop(() => {
+              endDragUiInAllWindows('dev-input-drop');
             });
         };
       }; // Settings in flex to save layout space
@@ -88,6 +107,15 @@ struct SimpleSettingsExamples {
                     }
                     this.settingsAdblockExceptions[item.index] = c;
                     this.mySettings.requestSaveToDisk();
+                  })
+                  .onDragEnter(() => {
+                    endDragUiInAllWindows('dev-input-enter');
+                  })
+                  .onDragLeave(() => {
+                    endDragUiInAllWindows('dev-input-leave');
+                  })
+                  .onDrop(() => {
+                    endDragUiInAllWindows('dev-input-drop');
                   });
 
                 SymbolButton({

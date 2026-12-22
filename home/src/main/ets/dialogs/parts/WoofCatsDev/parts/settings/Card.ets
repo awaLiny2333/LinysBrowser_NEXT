@@ -4,6 +4,7 @@ import { SimpleSettingsExamples } from './SimpleSettingsExamples';
 import { meowManagedSettings } from '../../../../../hosts/userdata/settings/classes/meowManagedSettings';
 import { meowFlexOptions } from '../../../../../components/constants';
 import { getMySettings } from '../../../../../components/settings';
+import lazy { endDragUiInAllWindows } from '../../../../../hosts/system/windows/classes/meowUiHost';
 
 /**
  * Settings status and control examples.
@@ -38,7 +39,18 @@ struct SettingsDevCard {
           });
       }; // Load and save buttons
 
-      TextArea({ text: `${this.mySettings.prebuiltReadOnly}` }).height(200).border({ radius: defaultInnerRadius, width: 1, color: $r('sys.color.icon_fourth') }); // Settings file
+      TextArea({ text: `${this.mySettings.prebuiltReadOnly}` })
+        .height(200)
+        .border({ radius: defaultInnerRadius, width: 1, color: $r('sys.color.icon_fourth') }) // Settings file
+        .onDragEnter(() => {
+          endDragUiInAllWindows('dev-text-area-enter');
+        })
+        .onDragLeave(() => {
+          endDragUiInAllWindows('dev-text-area-leave');
+        })
+        .onDrop(() => {
+          endDragUiInAllWindows('dev-text-area-drop');
+        });
 
       SimpleSettingsExamples();
     }; // Settings

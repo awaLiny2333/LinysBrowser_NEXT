@@ -1,11 +1,10 @@
-import lazy { unifiedDataChannel } from '@kit.ArkData';
 import { AppStorageV2 } from '@kit.ArkUI';
 import lazy { meow, meowLevel } from '../catstypicalframework/utils/catsLogger';
 import lazy { copyText } from '../catstypicalframework/utils/clipboard';
 import lazy { defaultInnerRadius, shortModeThreshold, updateNavigationIndicator, wideModeThreshold } from '../catstypicalframework/utils/ui';
 import lazy { MooProgress } from '../components/common/MooProgress';
 import lazy { MooTextModifier } from '../components/common/MooTextModifier';
-import lazy { defaultSidebarShrunkWidth, defaultSidebarWidth, defaultTabsVerticalShrunkWidth, defaultTabsVerticalWidth, defaultWindowTopDecorHeight, meowThemeColorType, mooTextType, standardSpacing, textInputSlimHeight, titleTopLeftRightMargin, UnifiedButtonsType } from '../components/constants';
+import lazy { defaultSidebarShrunkWidth, defaultSidebarWidth, defaultTabsVerticalShrunkWidth, defaultTabsVerticalWidth, defaultWindowTopDecorHeight, meowThemeColorType, mooTextType, standardSpacing, textInputSlimHeight, titleTopLeftRightMargin } from '../components/constants';
 import lazy { MeowAddressBar } from '../components/parts/Homepage/addressBar/MeowAddressBar';
 import lazy { MeowDestination } from '../components/parts/Homepage/addressBar/MeowDestination';
 import lazy { MeowSuggestions } from '../components/parts/Homepage/addressBar/MeowSuggestions';
@@ -24,11 +23,11 @@ import lazy { MeowWebDialogLayer } from '../components/parts/MeowWebDialogLayer'
 import lazy { MeowSidebar } from '../components/parts/Sidebar/MeowSidebar';
 import lazy { MeowTabsHorizontal } from '../components/parts/Tabs/Horizontal';
 import lazy { MeowTabsVertical } from '../components/parts/Tabs/Vertical';
-import lazy { defaultAnimation, getColor, isPreferRightHand, isTabsStyleVertical, meowButtonsMore, showBottomAvoid, showGiganticWindowTitle, showResourceMonitor, sideareaShouldBeOnTheRight, sideAreaShrinkAuto, sideAreaShrinkExpandNoPush, sidebarButtons, titleBarPositionBottom, useEffects } from '../components/settings';
-import lazy { getMyBoard } from '../hosts/app/scratchingboard/scripts/helpers';
+import lazy { defaultAnimation, getColor, isPreferRightHand, isTabsStyleVertical, meowButtonsMore, showBottomAvoid, showGiganticWindowTitle, showResourceMonitor, sideareaShouldBeOnTheRight, sideAreaShrinkAuto, sideAreaShrinkExpandNoPush, titleBarPositionBottom, useEffects } from '../components/settings';
+import lazy { dropEventToScratchingBoard } from '../hosts/app/scratchingboard/scripts/drop';
 import lazy { getMyResource } from '../hosts/system/resources/scripts/helpers';
 import { meowAppHost } from '../hosts/system/windows/classes/meowAppHost';
-import { meowUiFullscreenStatus, meowUiGoBackSource, meowUiHost } from '../hosts/system/windows/classes/meowUiHost';
+import { endDragUiInAllWindows, meowUiFullscreenStatus, meowUiGoBackSource, meowUiHost } from '../hosts/system/windows/classes/meowUiHost';
 import { getCreateMyApp } from '../hosts/system/windows/scripts/helpers';
 import lazy { meowAppMessageType } from '../hosts/system/windows/scripts/messaging';
 import { getLastWindowId } from '../hosts/system/windows/scripts/multiwindows';
@@ -104,6 +103,9 @@ struct Index {
               if (this.myUi.showingVerticalTabs) {
                 MeowTabsVertical({
                   myUi: this.myUi,
+                  onItemDragStart: () => {
+                    this.onDragFromSideArea();
+                  },
                   onDropMe: () => {
                     this.onDropSideArea();
                   },
@@ -151,13 +153,21 @@ struct Index {
             .onDrop((e) => {
               this.onDropSideArea();
               this.dropToScratchingBoard(e);
-              this.checkShowScratchingBoard();
             })
             .onDragEnter(() => {
               this.onDragEnterSideArea();
             })
             .onDragLeave(() => {
+              // The side-area Row is the target only when the pointer is on the
+              // side area itself; leaving it means leaving the side area.
+              this.myUi.setSideAreaDragBlock(false);
               this.onDragLeaveSideArea();
+            })
+            .onDragMove(() => {
+              // Re-assert hover while the pointer is still over the side area.
+              // This also restores the prompt if the watchdog expired during a pause.
+              this.myUi.setSideAreaDragBlock(true);
+              this.myUi.scheduleDropHover(true, 0);
             })
             .gesture(
               PanGesture({ direction: PanDirection.Left | PanDirection.Right })
@@ -275,10 +285,19 @@ struct Index {
     .height('100%')
     .width('100%')
     .onDragEnter(() => {
+      // Root is the target only outside the side area.
+      this.myUi.setSideAreaDragBlock(false);
+      // Restore auto-shrink expectation if the pointer left the side area during a drag.
+      this.actionsOnSideAreaHover(false);
       this.onDragEnterAnyArea();
     })
     .onDragLeave(() => {
       this.onDragLeaveAnyArea();
+    })
+    .onDragMove(() => {
+      // Re-assert hover while the pointer is still over the root drop area.
+      this.myUi.setSideAreaDragBlock(false);
+      this.myUi.scheduleDropHover(true, 0);
     })
     .onDrop((e) => {
       this.onDropAnyArea();
@@ -415,13 +434,21 @@ struct Index {
     if (!(sideAreaShrinkAuto())) {
       return;
     }
+    clearTimeout(this.myUi.sideAreaHoverTimeoutId);
+    this.myUi.sideAreaHoverTimeoutId = undefined;
     // Auto shrink
     if (isHover) {
       animateToImmediately(defaultAnimation(), () => {
         this.myUi.sideAreaShrinkExpect = false;
       });
     } else {
-      setTimeout(() => {
+      // A drag over/from the side area blocks auto shrink; don't let a hover
+      // exit scheduled by drag start collapse the side area under the cursor.
+      if (this.myUi.sideAreaShrinkBlock_drag) {
+        return;
+      }
+      this.myUi.sideAreaHoverTimeoutId = setTimeout(() => {
+        this.myUi.sideAreaHoverTimeoutId = undefined;
         animateToImmediately(defaultAnimation(), () => {
           this.myUi.sideAreaShrinkExpect = true;
         });
@@ -478,7 +505,7 @@ struct Index {
    * We set the drag block.
    */
   onDragFromSideArea() {
-    this.myUi.sideAreaShrinkBlock_drag = true;
+    this.myUi.setSideAreaDragBlock(true);
   }
 
   /**
@@ -486,9 +513,7 @@ struct Index {
    * Set the drag block.
    */
   onDragEnterSideArea() {
-    animateToImmediately(defaultAnimation(), () => {
-      this.myUi.sideAreaShrinkBlock_drag = true;
-    });
+    this.myUi.setSideAreaDragBlock(true);
     this.onDragEnterAnyArea();
   }
 
@@ -497,52 +522,31 @@ struct Index {
    * Release the drag block.
    */
   onDragLeaveSideArea() {
-    animateToImmediately(defaultAnimation(), () => {
-      this.myUi.sideAreaShrinkBlock_drag = false;
-    });
     this.onDragLeaveAnyArea();
   }
 
   /**
    * Something is dropped to the side area.
-   * We switch the status back to a true expectation and release the drag block.
+   * Release all drag UI state and cancel auto shrink so the dropped side area stays open.
    */
   onDropSideArea() {
-    setTimeout(() => {
-      this.myUi.sideAreaShrinkBlock_drag = false;
-      this.onDropAnyArea();
-      this.myUi.sideAreaShrinkExpect = false;
-    }, 10);
+    endDragUiInAllWindows('drop-side-area');
+    // Dropping into the side area keeps it expanded instead of auto shrinking immediately.
+    this.myUi.clearDragUi('drop-side-area', true);
   }
 
   // Drag drop ANY area
 
   onDragEnterAnyArea() {
-    clearTimeout(this.myUi.dropHoverFlipTimeoutId);
-    this.myUi.dropHoverFlipTimeoutId = setTimeout(() => {
-      animateToImmediately(defaultAnimation(), () => {
-        this.myUi.dropHover = true;
-      });
-    }, 10);
+    this.myUi.scheduleDropHover(true);
   }
 
   onDragLeaveAnyArea() {
-    clearTimeout(this.myUi.dropHoverFlipTimeoutId);
-    this.myUi.dropHoverFlipTimeoutId = setTimeout(() => {
-      animateToImmediately(defaultAnimation(), () => {
-        this.myUi.dropHover = false;
-      });
-    }, 10);
+    this.myUi.scheduleDropHover(false);
   }
 
   onDropAnyArea() {
-    clearTimeout(this.myUi.dropHoverFlipTimeoutId);
-    animateToImmediately(defaultAnimation(), () => {
-      this.myUi.dropHover = false;
-      if (this.myUi.sideAreaShrinkBlock_drag) {
-        this.myUi.sideAreaShrinkBlock_drag = false;
-      }
-    });
+    endDragUiInAllWindows('drop-any-area');
   }
 
   // Scratching board
@@ -554,39 +558,7 @@ struct Index {
   dropToScratchingBoard(e: DragEvent) {
     console.log(' ');
     meow(`Into Scratching Board! 快到碗裡來！`, 'Index][SideArea][onDrop', meowLevel.WARN);
-    let records: unifiedDataChannel.UnifiedRecord[] = [];
-    try {
-      records = e.getData().getRecords();
-      meow(`Received ${records.length} records from drag event.`, 'Index][dropToScratchingBoard');
-    } catch (e) {
-      meow(`Failed to get records from drag event: ${e}`, 'Index][dropToScratchingBoard', meowLevel.ERROR);
-    }
-
-    const myBoard = getMyBoard();
-    // Process them!
-    animateToImmediately(defaultAnimation(), () => {
-      myBoard.addEntries(records, `${this.getUIContext().getHostContext()!.tempDir}/scratching-board`);
-    });
-  }
-
-  /**
-   * Check if there is scratching board panel in sidebar,
-   * If so then call sidebar to switch to that page.
-   */
-  checkShowScratchingBoard() {
-    let hasBoard = false;
-    const buttons = sidebarButtons();
-    for (const button of buttons) {
-      if (button[1] == UnifiedButtonsType.SCRATCHING_BOARD) {
-        hasBoard = true;
-        break;
-      }
-    }
-    if (hasBoard) {
-      animateToImmediately(defaultAnimation(), () => {
-        this.myUi.sidebarPage = UnifiedButtonsType.SCRATCHING_BOARD;
-      });
-    }
+    dropEventToScratchingBoard(e, this.getUIContext(), this.myUi, 'Index][dropToScratchingBoard');
   }
 
   // Values

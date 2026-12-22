@@ -1,4 +1,5 @@
 import { defaultInnerRadius } from '../../catstypicalframework/utils/ui';
+import lazy { clearDragHoverInAllWindows, endDragUiInAllWindows } from '../../hosts/system/windows/classes/meowUiHost';
 import { fontSizeMedium, meowThemeColorType, standardComponentHeight, standardSpacing } from '../constants';
 import { getColor, useEffects } from '../settings';
 
@@ -48,7 +49,14 @@ struct MooTextInputV2 {
         .onSubmit(() => {
           this.onSubmit();
         })
+        .onDragEnter(() => {
+          clearDragHoverInAllWindows('text-input-enter');
+        })
+        .onDragLeave(() => {
+          clearDragHoverInAllWindows('text-input-leave');
+        })
         .onDrop(() => {
+          endDragUiInAllWindows('text-input-drop');
           this.onDropMe();
         })
         .onFocus(() => {

@@ -9,7 +9,7 @@ import lazy { requestDialog } from '../../hosts/system/dialogs/scripts/dialog';
 import lazy { getCreateMyApp } from '../../hosts/system/windows/scripts/helpers';
 import { meowAppHost } from '../../hosts/system/windows/classes/meowAppHost';
 import { meowAppMessageType } from '../../hosts/system/windows/scripts/messaging';
-import { meowUiHost } from '../../hosts/system/windows/classes/meowUiHost';
+import { meowUiHost, endDragUiInAllWindows } from '../../hosts/system/windows/classes/meowUiHost';
 import { getMySettings } from '../settings';
 
 /**
@@ -62,10 +62,15 @@ export struct MooSoloWeb {
         }
         return intercept;
       })
+      .onDragEnter(() => {
+        this.myUi.clearDragHover('solo-web-enter');
+      })
       .onDrop(() => {
+        endDragUiInAllWindows('solo-web-drop');
         this.onDropMe();
       })
       .onDragLeave(() => {
+        this.myUi.clearDragHover('solo-web-leave');
         this.onDragLeaveMe();
       })
       .onProgressChange(() => {
