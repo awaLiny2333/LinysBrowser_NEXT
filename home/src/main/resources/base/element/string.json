@@ -1073,6 +1073,10 @@
       "value": "Drop to Scratching Board!"
     },
     {
+      "name": "ScratchingBoard_drop_tab",
+      "value": "Drop to take over the tab!"
+    },
+    {
       "name": "Jump_title",
       "value": "Jump?"
     },

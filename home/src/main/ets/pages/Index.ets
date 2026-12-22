@@ -175,7 +175,7 @@ struct Index {
               MeowTitleBar(this.myUi); // Title bar
               if (!this.myUi.myLayout.wideMode) {
                 if (this.myUi.dropHover) {
-                  Text($r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier()).width('100%').textAlign(TextAlign.Center);
+                  Text(this.myUi.dropHoverIsTabDrag ? $r('app.string.ScratchingBoard_drop_tab') : $r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier()).width('100%').textAlign(TextAlign.Center);
                 } else {
                   MeowAddressBar({ myUi: this.myUi }); // Address (Non wide mode)
                 }

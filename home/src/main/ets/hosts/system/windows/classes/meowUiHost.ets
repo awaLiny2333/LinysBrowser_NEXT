@@ -76,6 +76,8 @@ export class meowUiHost {
   dropHoverFlipTimeoutId: number | undefined = undefined;
   /** Bookmark folder currently hovered by a drag. Centralized so every drag-end path can clear it. */
   @Trace bookmarkDragHover: meowBookmarkItem | undefined = undefined;
+  /** Whether a dragged tab is currently hovering a tab bar (shows the tab-adoption prompt). */
+  @Trace tabBarDragHover: boolean = false;
   dragUiWatchdogTimeoutId: number | undefined = undefined;
   private dragUiEpoch: number = 0;
   @Trace showAddressBarOverlay: boolean = false;
@@ -221,7 +223,26 @@ export class meowUiHost {
    * Whether any drag-only UI state is currently active in this window.
    */
   get hasDragUiState() {
-    return this.dropHover || this.sideAreaShrinkBlock_drag || this.bookmarkDragHover !== undefined;
+    return this.dropHover || this.sideAreaShrinkBlock_drag || this.bookmarkDragHover !== undefined || this.tabBarDragHover;
+  }
+
+  /**
+   * Whether the current drag is a tab drag. The tab bar sets the app-wide tab
+   * tunnel on drag start. Checking that the tab still belongs to an open source
+   * window keeps a stale tunnel from showing tab-adoption prompts.
+   */
+  get dropHoverIsTabDrag() {
+    const tabInfo = getCreateMyApp().dataTunnelForTabs;
+    if (tabInfo === undefined) {
+      return false;
+    }
+    try {
+      const source = tabInfo.myUi;
+      return getCreateMyApp().windowIds.indexOf(source.windowId) >= 0
+        && source.myTabs.tabs.indexOf(tabInfo) >= 0;
+    } catch (e) {
+      return false;
+    }
   }
 
   // Drag area lifecycle
@@ -233,20 +254,26 @@ export class meowUiHost {
     switch (area) {
       case meowDragArea.ROOT:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.resumeSideAreaAutoShrink();
         this.scheduleDropHover(true);
         break;
       case meowDragArea.SIDE_AREA:
         this.setSideAreaDragBlock(true);
+        this.setTabBarDragHover(false);
         this.scheduleDropHover(true);
         break;
       case meowDragArea.ADDRESS_BAR:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.resumeSideAreaAutoShrink();
         this.setBookmarkDragHover(undefined);
         this.scheduleDropHover(true, 0);
         break;
       case meowDragArea.HORIZONTAL_TABS:
+        this.clearDragUi(`${area}-enter`, false, true);
+        this.setTabBarDragHover(this.dropHoverIsTabDrag);
+        break;
       case meowDragArea.PLAIN_SIDEAREA_OUTSIDE:
         this.clearDragUi(`${area}-enter`);
         break;
@@ -254,15 +281,18 @@ export class meowUiHost {
         this.setSideAreaDragBlock(true);
         this.scheduleDropHover(false, 0);
         this.setBookmarkDragHover(undefined);
+        this.setTabBarDragHover(this.dropHoverIsTabDrag);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.resumeSideAreaAutoShrink();
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
         this.setSideAreaDragBlock(true);
+        this.setTabBarDragHover(false);
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
         break;
@@ -284,28 +314,37 @@ export class meowUiHost {
     switch (area) {
       case meowDragArea.ROOT:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.scheduleDropHover(true, 0);
         break;
       case meowDragArea.SIDE_AREA:
         this.setSideAreaDragBlock(true);
+        this.setTabBarDragHover(false);
         this.scheduleDropHover(true, 0);
         break;
       case meowDragArea.ADDRESS_BAR:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.setBookmarkDragHover(undefined);
         this.scheduleDropHover(true, 0);
         break;
+      case meowDragArea.HORIZONTAL_TABS:
+        this.setTabBarDragHover(this.dropHoverIsTabDrag);
+        break;
       case meowDragArea.VERTICAL_TABS:
         this.setSideAreaDragBlock(true);
+        this.setTabBarDragHover(this.dropHoverIsTabDrag);
         this.scheduleDropHover(false, 0);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_DIALOG:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
         break;
       case meowDragArea.BOOKMARK_COLUMN_IN_SIDE:
         this.setSideAreaDragBlock(true);
+        this.setTabBarDragHover(false);
         this.setBookmarkDragHover(bookmarkFolder);
         this.scheduleDropHover(false, 0);
         break;
@@ -327,10 +366,12 @@ export class meowUiHost {
     switch (area) {
       case meowDragArea.ROOT:
       case meowDragArea.ADDRESS_BAR:
+        this.setTabBarDragHover(false);
         this.scheduleDropHover(false);
         break;
       case meowDragArea.SIDE_AREA:
         this.setSideAreaDragBlock(false);
+        this.setTabBarDragHover(false);
         // Leaving the side area resumes auto-shrink expectation. This matters
         // when the drag ends outside without a drop, or when the next target
         // does not call setSideAreaHover(false) itself.
@@ -507,6 +548,22 @@ export class meowUiHost {
   }
 
   /**
+   * Shows/hides the tab-adoption prompt while a dragged tab hovers a tab bar.
+   */
+  setTabBarDragHover(show: boolean) {
+    if (this.tabBarDragHover !== show) {
+      animateToImmediately(defaultAnimation(), () => {
+        this.tabBarDragHover = show;
+      });
+    }
+    if (show) {
+      this.armDragUiWatchdog();
+    } else if (!this.hasDragUiState) {
+      this.disarmDragUiWatchdog();
+    }
+  }
+
+  /**
    * Failsafe for missed onDragLeave / onDrop / onDragEnd callbacks. Every move
    * over a valid drop area refreshes this timer; if the drag silently vanished,
    * the stale UI state is cleared instead of sticking forever.
@@ -536,13 +593,17 @@ export class meowUiHost {
   }
 
   /**
-   * Idempotently clears every drag-only UI state in this window.
+   * Idempotently clears drag-only UI state in this window.
    *
    * MUST be called on drop, drag end, cancellation, and window teardown.
    * All timers owned by the drag UI are cancelled, and the epoch prevents late
    * callbacks from setting the state again.
+   *
+   * @param resetSideAreaShrinkExpect Keep the side area expanded after clearing.
+   * @param keepTabBarDragHover Leave the tab-bar prompt flag for the caller to
+   *        re-set immediately (used when entering the horizontal tab bar).
    */
-  clearDragUi(reason: string, resetSideAreaShrinkExpect: boolean = false) {
+  clearDragUi(reason: string, resetSideAreaShrinkExpect: boolean = false, keepTabBarDragHover: boolean = false) {
     const hadDragUiState = this.hasDragUiState || this.dropHoverFlipTimeoutId !== undefined;
     const wasSideBlocked = this.sideAreaShrinkBlock_drag;
     this.dragUiEpoch++;
@@ -554,6 +615,9 @@ export class meowUiHost {
       : (wasSideBlocked && sideAreaShrinkAuto() && !this.sideAreaShrinkBlock_menu ? true : this.sideAreaShrinkExpect);
     animateToImmediately(defaultAnimation(), () => {
       this.dropHover = false;
+      if (!keepTabBarDragHover) {
+        this.tabBarDragHover = false;
+      }
       this.sideAreaShrinkBlock_drag = false;
       this.bookmarkDragHover = undefined;
       this.sideAreaShrinkExpect = nextSideAreaShrinkExpect;
@@ -574,12 +638,13 @@ export class meowUiHost {
    * inside it. Targets outside the side area clear the block via clearDragUi.
    */
   clearDragHover(reason: string) {
-    const hadDragHover = this.dropHover || this.bookmarkDragHover !== undefined || this.dropHoverFlipTimeoutId !== undefined;
+    const hadDragHover = this.dropHover || this.bookmarkDragHover !== undefined || this.tabBarDragHover || this.dropHoverFlipTimeoutId !== undefined;
     this.dragUiEpoch++;
     clearTimeout(this.dropHoverFlipTimeoutId);
     this.dropHoverFlipTimeoutId = undefined;
     animateToImmediately(defaultAnimation(), () => {
       this.dropHover = false;
+      this.tabBarDragHover = false;
       this.bookmarkDragHover = undefined;
     });
     if (this.hasDragUiState) {
@@ -727,6 +792,13 @@ export class meowUiHost {
     meow(`Window [${this.windowId}] closed.`, `meowUiHost][reportWindowClose][${this.windowId}`, meowLevel.WARN);
     const isLastWindow = getCreateMyApp().windowIds.length == 0;
     const nextTimeNeed = startUpOptionFromSettings() == 'continue';
+
+    // A closing window must not leave its dragged tab in the app-wide tunnel,
+    // or a later drag would be mistaken for a tab drag.
+    const draggedTab = getCreateMyApp().dataTunnelForTabs;
+    if (draggedTab !== undefined && draggedTab.myUi === this) {
+      getCreateMyApp().dataTunnelForTabs = undefined;
+    }
 
     // Drop all drag-only UI state and timers before this window disappears.
     this.clearDragUi('window-close');

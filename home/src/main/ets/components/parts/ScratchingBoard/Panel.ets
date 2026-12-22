@@ -52,7 +52,7 @@ export struct ScratchingBoardPanel {
 
       if (this.myUi.dropHover) {
         // Drop notice.
-        Text($r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier(mooTextType.TITLE))
+        Text(this.myUi.dropHoverIsTabDrag ? $r('app.string.ScratchingBoard_drop_tab') : $r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier(mooTextType.TITLE))
           .width('100%').height('100%').padding(standardSpacing)
           .hitTestBehavior(HitTestMode.Transparent).textAlign(TextAlign.Center);
       } else if (this.myBoard.records.length > 0) {

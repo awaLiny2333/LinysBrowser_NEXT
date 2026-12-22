@@ -1073,6 +1073,10 @@
       "value": "松手投喂猫抓板！"
     },
     {
+      "name": "ScratchingBoard_drop_tab",
+      "value": "松手接手标签页！"
+    },
+    {
       "name": "Jump_title",
       "value": "网页尝试跳转！"
     },

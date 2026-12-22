@@ -224,20 +224,79 @@ export class meowTabsBunch {
   }
 
   /**
+   * Adopts a tab dropped on a tab bar. Reads the payload when possible to avoid
+   * acting on a stale tab tunnel; if the payload cannot be read synchronously,
+   * falls back to the tunnel (the tab bar's original behavior).
+   * @param event The drop event received by the tab bar.
+   * @returns True if a tab was adopted.
+   */
+  receiveTabFromDragEvent(event: DragEvent): boolean {
+    const tunnel = getCreateMyApp().dataTunnelForTabs;
+    if (!tunnel) {
+      meow(`No tab info`, 'meowTabsBunch][receiveTabFromDragEvent', meowLevel.WARN);
+      return false;
+    }
+
+    let records: unifiedDataChannel.UnifiedRecord[] = [];
+    try {
+      records = event.getData().getRecords();
+    } catch (e) {
+      meow(`Failed to read drag data, using tab tunnel: ${e}`, 'meowTabsBunch][receiveTabFromDragEvent', meowLevel.WARN);
+    }
+    if (records.length > 0) {
+      let hasTabRecord = false;
+      for (const record of records) {
+        try {
+          if (record.getTypes().join('.') === meowTabInfoUnifiedType) {
+            hasTabRecord = true;
+            break;
+          }
+        } catch (e) {
+          meow(`Failed to inspect drag record types: ${e}`, 'meowTabsBunch][receiveTabFromDragEvent', meowLevel.WARN);
+        }
+      }
+      if (!hasTabRecord) {
+        meow(`Drop on tab bar has no tab record; ignoring stale tab tunnel.`, 'meowTabsBunch][receiveTabFromDragEvent', meowLevel.WARN);
+        getCreateMyApp().dataTunnelForTabs = undefined;
+        return false;
+      }
+    }
+
+    return this.receiveTabFromMyAppTunnel();
+  }
+
+  /**
    * Receives a tabInfo from the dedicated MyApp tunnel
    * and moves it from its original window to here.
+   * @returns True if the tab was adopted; false if there is no valid source tab.
    */
-  receiveTabFromMyAppTunnel() {
+  receiveTabFromMyAppTunnel(): boolean {
     const tabInfo = getCreateMyApp().dataTunnelForTabs;
     if (!tabInfo) {
       meow(`No tab info`, 'meowTabsBunch][receiveTabFromMyAppTunnel', meowLevel.WARN);
-      return;
+      return false;
+    }
+    // The tunnel is single-slot; clearing it here makes sure a finished or
+    // rejected drop cannot leave a stale tab behind for a later drag.
+    getCreateMyApp().dataTunnelForTabs = undefined;
+
+    let sourceTabs: meowTabsBunch;
+    let sourceIndex = -1;
+    try {
+      sourceTabs = tabInfo.myUi.myTabs;
+      sourceIndex = sourceTabs.tabs.indexOf(tabInfo);
+    } catch (e) {
+      meow(`Failed to locate dragged tab in its source window: ${e}`, 'meowTabsBunch][receiveTabFromMyAppTunnel', meowLevel.ERROR);
+      return false;
+    }
+    if (sourceIndex < 0) {
+      meow(`Dragged tab [${tabInfo.title}] is no longer in its source window. Rejected.`, 'meowTabsBunch][receiveTabFromMyAppTunnel', meowLevel.WARN);
+      return false;
     }
 
     meow(`Received tab info from MyApp tunnel`, 'meowTabsBunch][receiveTabFromMyAppTunnel', meowLevel.WARN);
 
     // Process
-    const sourceTabs = tabInfo.myUi.myTabs;
     const sourceWebDialogs = tabInfo.myUi.myWebDialog;
     const destinationWebDialogs = this.myUi.myWebDialog;
 
@@ -247,12 +306,13 @@ export class meowTabsBunch {
     tabInfo.myUi = this.myUi;
     tabInfo.refreshWebStateId();
 
-    sourceTabs.tabs.splice(sourceTabs.tabs.indexOf(tabInfo), 1);
+    sourceTabs.tabs.splice(sourceIndex, 1);
     this.tabs.push(tabInfo);
 
     this.switchTo(tabInfo);
     tabInfo.saveWebState('move');
     tabInfo.wsBackupReqTmId = undefined;
+    return true;
   }
 
   /**

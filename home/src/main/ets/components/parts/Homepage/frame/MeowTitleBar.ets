@@ -16,7 +16,7 @@ export function MeowTitleBar(myUi: meowUiHost) {
       MeowAddressBar({ myUi: myUi });
     } else {
       if (myUi.myLayout.wideMode && myUi.dropHover) {
-        Text($r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier()).layoutWeight(1).textAlign(TextAlign.Center).height(standardComponentHeight);
+        Text(myUi.dropHoverIsTabDrag ? $r('app.string.ScratchingBoard_drop_tab') : $r('app.string.ScratchingBoard_drop')).attributeModifier(new MooTextModifier()).layoutWeight(1).textAlign(TextAlign.Center).height(standardComponentHeight);
       } else {
         Blank();
       }
