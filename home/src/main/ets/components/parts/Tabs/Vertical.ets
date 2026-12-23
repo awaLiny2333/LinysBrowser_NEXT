@@ -153,7 +153,7 @@ struct MeowTabsVertical {
       });
       if (this.myUi.tabBarDragHover) {
         Text($r('app.string.ScratchingBoard_drop_tab')).attributeModifier(new MooTextModifier(mooTextType.TITLE))
-          .width('100%').height('100%').maxLines(1).padding(standardSpacing)
+          .width('100%').height('100%').padding(standardSpacing)
           .textAlign(TextAlign.Center).textVerticalAlign(TextVerticalAlign.CENTER)
           .hitTestBehavior(HitTestMode.Transparent);
       }

@@ -86,3 +86,7 @@ Let's say: _Thank you, issues!_
 ## Benchmarks
 
 [BENCHMARKS](previews/BENCHMARKS.md)
+
+## Development
+
+Architecture, engineering guides, and module notes live in [AGENTS.md](AGENTS.md) and [docs/](docs/README.md).

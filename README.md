@@ -76,3 +76,7 @@ App 本身可以覆盖安装并更新，由于一些文件结构发生改变，2
 ## 测试
 
 [BENCHMARKS](previews/BENCHMARKS.md)
+
+## 开发
+
+架构、工程指南与各模块细节见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/README.md)。
