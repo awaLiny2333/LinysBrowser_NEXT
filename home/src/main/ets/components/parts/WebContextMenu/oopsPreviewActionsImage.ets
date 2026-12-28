@@ -18,31 +18,32 @@ export struct oopsPreviewActionsImage {
   @Event requestCopyImage: () => void;
   @Event requestCopyUrl: () => void;
 
+  private requestId: number = 0;
+
   aboutToAppear(): void {
-    this.get().then((r) => {
-      if (!r.ok) {
+    const requestId: number = ++this.requestId;
+    this.get(requestId).then((r) => {
+      if (!r.ok || requestId !== this.requestId) {
         return;
       }
       // Save
       const context = UIContext.getLastFocusedUIContext()?.getHostContext();
       if (!context) return;
       const path = `${context.tempDir}/${r.filename!}`;
-      const target = this.tabInfo.imageUriOrData;
       saveHybrid(path, r.buffer!, true).then(() => {
-        if (target != this.tabInfo.imageUriOrData) {
+        if (requestId !== this.requestId) {
           return;
         }
         // Set
         this.tabInfo.imageFilename = r.filename!;
         this.tabInfo.imagePath = path;
         this.tabInfo.imageArrayBuffer = r.buffer;
-        this.tabInfo.imagePixelMap = r.pixelMap;
+        this.tabInfo.imageInfo = r.info;
         meow(`Image saved to [${path}]!`, 'oopsPreviewActionsImage][aboutToAppear', meowLevel.INFO);
-        r.pixelMap?.getImageInfo().then((info) => {
-          this.tabInfo.imageInfo = info; // Set info.
-        });
         scanQrFromPath(path, true).then((qrResults) => {
-          this.tabInfo.imageQrResults = qrResults;
+          if (requestId === this.requestId) {
+            this.tabInfo.imageQrResults = qrResults;
+          }
         });
       });
     });
@@ -50,12 +51,10 @@ export struct oopsPreviewActionsImage {
 
   aboutToDisappear(): void {
     // Set
-    this.tabInfo.imageUriOrData = '';
+    this.requestId++;
     this.tabInfo.imageFilename = '';
     this.tabInfo.imagePath = '';
     this.tabInfo.imageArrayBuffer = undefined;
-    this.tabInfo.imagePixelMap?.release();
-    this.tabInfo.imagePixelMap = undefined;
     this.tabInfo.imageInfo = undefined;
     this.tabInfo.imageQrResults = undefined;
   }
@@ -112,10 +111,8 @@ export struct oopsPreviewActionsImage {
    * Get image arrayBuffer, automatically through the correct mean!
    * @returns The getImageResult in a promise.
    */
-  async get(): Promise<getImageResult> {
+  async get(requestId: number): Promise<getImageResult> {
     let arrayBuffer: ArrayBuffer | undefined;
-    // Mark content uri
-    this.tabInfo.imageUriOrData = this.content;
     // Get arrayBuffer
     const contentLower = this.content.toLowerCase();
     if (contentLower.startsWith('http')) {
@@ -129,7 +126,7 @@ export struct oopsPreviewActionsImage {
       return { ok: false };
     }
     // Process
-    if (!arrayBuffer) {
+    if (!arrayBuffer || requestId !== this.requestId) {
       return { ok: false };
     }
     const context = UIContext.getLastFocusedUIContext()?.getHostContext();
@@ -141,16 +138,23 @@ export struct oopsPreviewActionsImage {
       return { ok: false };
     }
     try {
-      const ext = pixelMap.getImageInfoSync().mimeType.split('/').pop();
+      const info: image.ImageInfo = pixelMap.getImageInfoSync();
+      const ext = info.mimeType.split('/').pop();
       return {
         ok: true,
         filename: `previewImage.${ext}`,
         buffer: arrayBuffer,
-        pixelMap: pixelMap
+        info: info
       };
     } catch (e) {
       meow(`pixelMap.getImageInfoSync().mimeType.split('/').pop() failed: ${e}`, 'oopsPreviewActionsImage][get', meowLevel.ERROR);
       return { ok: false };
+    } finally {
+      try {
+        await pixelMap.release();
+      } catch (e) {
+        meow(`pixelMap.release() failed: ${e}`, 'oopsPreviewActionsImage][get', meowLevel.ERROR);
+      }
     }
   }
 
@@ -177,5 +181,5 @@ interface getImageResult {
   ok: boolean,
   filename?: string,
   buffer?: ArrayBuffer;
-  pixelMap?: image.PixelMap;
+  info?: image.ImageInfo;
 }
