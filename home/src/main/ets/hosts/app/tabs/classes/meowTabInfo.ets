@@ -91,9 +91,7 @@ export class meowTabInfo {
   @Trace isEditable: boolean = false;
   // Context menu image
   @Trace hasImage: boolean = false;
-  @Trace imageUriOrData: string = '';
   @Trace imageArrayBuffer: ArrayBuffer | undefined;
-  @Trace imagePixelMap: image.PixelMap | undefined;
   @Trace imageFilename: string = '';
   @Trace imagePath: string = '';
   @Trace imageInfo: image.ImageInfo | undefined;
